@@ -1,0 +1,21 @@
+project:
+  name: sample-app
+  language: typescript
+  framework: nestjs
+
+layers:
+  - name: domain
+    path: src/{{projectName}}/domain
+    forbiddenImports:
+      - infrastructure
+
+  - name: application
+    path: src/{{projectName}}/application
+    allowedImports:
+      - domain
+
+  - name: infrastructure
+    path: src/{{projectName}}/infrastructure
+    allowedImports:
+      - application
+      - domain
