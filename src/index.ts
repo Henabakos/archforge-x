@@ -1,150 +1,132 @@
 import { Command } from "commander";
-import { initCommand } from "./cli/init";
 import chalk from "chalk";
-import { loadArchitecture, replacePlaceholders } from "./core/architecture/parser";
-import { analyzeDependencies, reportViolations } from "./analyzers/dependency";
-import { enforceRules, reportFixSuggestions } from "./rules/engine";
-import { generateProject } from "./generators/generator";
 import path from "path";
 import fs from "fs";
-import { generateGraph } from "./visualization/graph";
+
+// Core
+import { initCommand } from "./cli/init";
 import { interactiveCLI } from "./cli/interactive";
+import { loadArchitecture, replacePlaceholders } from "./core/architecture/parser";
+import { generateProject } from "./generators/generator";
+
+// Advanced Analysis
+import { analyzeDependencies, reportViolations } from "./analyzers/dependency";
+import { enforceRules, reportFixSuggestions } from "./rules/engine";
+import { generateGraph } from "./visualization/graph";
+import { professionalGenerator } from "./generators/professional";
 
 const program = new Command();
 
-
 program
     .name("archforge")
-    .description("Architecture intelligence & enforcement engine")
-    .version("0.1.0");
+    .description(chalk.blue.bold("🛡️  ArchForge X - Enterprise Architecture Engine"))
+    .version("1.0.0");
+
+// --- UTILS ---
+const loadConfig = (configPath: string) => {
+    if (!fs.existsSync(configPath)) {
+        throw new Error(`Configuration file not found at ${configPath}. Run 'init' first.`);
+    }
+    let arch = loadArchitecture(configPath);
+    return replacePlaceholders(arch);
+};
+
+// --- COMMANDS ---
 
 program.addCommand(initCommand);
 
 program
     .command("generate")
-    .description("Generate project structure from architecture")
-    .option(
-        "-c, --config <path>",
-        "Path to architecture YAML file",
-        "src/core/architecture/example.yaml"
-    )
+    .description("Scaffold a project based on architecture definition")
+    .option("-c, --config <path>", "Path to yaml config", "archforge.yaml")
+    .option("-m, --mode <mode>", "Generation mode: 'standard' or 'professional'", "professional")
     .action(async (options) => {
         try {
-            let arch = loadArchitecture(options.config);
-            arch = replacePlaceholders(arch);
+            console.log(chalk.cyan("🚀 Starting Generator..."));
+            const arch = loadConfig(options.config);
 
-            await generateProject(arch);
-        } catch (err) {
-            console.log(chalk.red.bold("❌ Error:"), (err as Error).message);
+            if (options.mode === "professional") {
+                // Professional requires specific context, usually derived from Interactive or enriched YAML
+                // For CLI non-interactive, we infer basic options or warn
+                console.log(chalk.yellow("Note: Professional mode works best with 'interactive' command. Using config defaults."));
+                await professionalGenerator(arch, {
+                    language: (arch.metadata?.language as any) || "ts",
+                    framework: (arch.metadata?.framework as any) || "express",
+                    architecture: (arch.metadata?.type as any) || "clean",
+                    modules: [],
+                    projectName: arch.name || "generated-project"
+                });
+            } else {
+                await generateProject(arch);
+            }
+        } catch (err: any) {
+            console.error(chalk.red.bold("\n❌ Generation Failed:"), err.message);
             process.exit(1);
         }
     });
 
 program
     .command("analyze")
-    .description("Analyze project dependencies and report violations")
-    .option(
-        "-c, --config <path>",
-        "Path to architecture YAML file",
-        "src/core/architecture/example.yaml"
-    )
-    .option("--ignore-tests", "Ignore .spec.ts test files")
-    .option("-o, --output-file <file>", "Save report as JSON or Markdown")
+    .description("Static analysis of dependency graph against rules")
+    .option("-c, --config <path>", "Path to yaml config", "archforge.yaml")
+    .option("--ignore-tests", "Exclude test files from analysis")
+    .option("-o, --output <file>", "Export report to JSON/Markdown")
     .action((options) => {
         try {
-            let arch = loadArchitecture(options.config);
-            arch = replacePlaceholders(arch);
+            console.log(chalk.cyan("🔍 Analyzing Dependencies..."));
+            const arch = loadConfig(options.config);
 
             const violations = analyzeDependencies(arch, {
                 ignoreTests: options.ignoreTests,
-                outputFile: options.outputFile,
+                outputFile: options.output
             });
 
-            reportViolations(violations, {
-                ignoreTests: options.ignoreTests,
-                outputFile: options.outputFile,
-            });
-        } catch (err) {
-            console.log(chalk.red.bold("❌ Error:"), (err as Error).message);
+            reportViolations(violations, { outputFile: options.output });
+
+            if (violations.some(v => v.severity === "error")) process.exit(1);
+        } catch (err: any) {
+            console.error(chalk.red.bold("\n❌ Analysis Error:"), err.message);
             process.exit(1);
         }
     });
 
 program
-    .command("rules")
-    .description("Check architecture rules and get fix suggestions")
-    .option(
-        "-c, --config <path>",
-        "Path to architecture YAML file",
-        "src/core/architecture/example.yaml"
-    )
-    .option("--ignore-tests", "Ignore .spec.ts test files")
-    .option("-o, --output-file <file>", "Save report as JSON or Markdown")
+    .command("audit") // Renamed from 'rules' to 'audit' for professional feel
+    .description("Deep architectural audit with auto-fix suggestions")
+    .option("-c, --config <path>", "Path to yaml config", "archforge.yaml")
+    .option("-o, --output <file>", "Export audit results")
     .action((options) => {
         try {
-            let arch = loadArchitecture(options.config);
-            arch = replacePlaceholders(arch);
-
-            const violations = analyzeDependencies(arch, {
-                ignoreTests: options.ignoreTests,
-                outputFile: options.outputFile,
-            });
-
+            console.log(chalk.cyan("🛡️  Running Architectural Audit..."));
+            const arch = loadConfig(options.config);
+            const violations = analyzeDependencies(arch, { ignoreTests: true });
             const suggestions = enforceRules(violations);
-            reportFixSuggestions(suggestions);
 
-
-            if (options.outputFile) {
-                const ext = path.extname(options.outputFile).toLowerCase();
-                if (ext === ".json") {
-                    fs.writeFileSync(options.outputFile, JSON.stringify(suggestions, null, 2), "utf-8");
-                } else if (ext === ".md") {
-                    const md = suggestions
-                        .map(
-                            (s) =>
-                                `- **${s.violation.type.toUpperCase()}**: ${s.violation.fromLayer} -> ${s.violation.importedLayer} in \`${s.violation.file}\`\n  Suggestion: ${s.suggestion}`
-                        )
-                        .join("\n\n");
-                    fs.writeFileSync(options.outputFile, `# Rule Engine Suggestions\n\n${md}`, "utf-8");
-                }
-                console.log(chalk.blueBright(`📄 Rule suggestions saved to ${options.outputFile}`));
-            }
-
-        } catch (err) {
-            console.log(chalk.red.bold("❌ Error:"), (err as Error).message);
-            process.exit(1);
+            reportFixSuggestions(suggestions, options.output);
+        } catch (err: any) {
+            console.error(chalk.red.bold("\n❌ Audit Error:"), err.message);
         }
     });
-
 
 program
     .command("visualize")
-    .description("Visualize project architecture with dependency violations")
-    .option(
-        "-c, --config <path>",
-        "Path to architecture YAML file",
-        "src/core/architecture/example.yaml"
-    )
-    .option("--ignore-tests", "Ignore .spec.ts test files")
-    .option("-o, --output-file <file>", "Save graph as SVG/PNG", "archgraph.svg")
+    .description("Generate visual dependency graph (SVG)")
+    .option("-c, --config <path>", "Path to yaml config", "archforge.yaml")
+    .option("-o, --output <file>", "Output file path", "architecture-graph.svg")
     .action(async (options) => {
         try {
-            let arch = loadArchitecture(options.config);
-            arch = replacePlaceholders(arch);
-
-            // Analyze dependencies first
-            const violations = analyzeDependencies(arch, { ignoreTests: options.ignoreTests });
-
-            // Generate graph highlighting violations
-            await generateGraph(arch, violations, options.outputFile);
-        } catch (err) {
-            console.log(chalk.red.bold("❌ Error:"), (err as Error).message);
-            process.exit(1);
+            console.log(chalk.cyan("📊 Generating Visualization..."));
+            const arch = loadConfig(options.config);
+            const violations = analyzeDependencies(arch); // Visualize violations too
+            await generateGraph(arch, violations, options.output);
+        } catch (err: any) {
+            console.error(chalk.red.bold("\n❌ Visualization Error:"), err.message);
         }
     });
+
 program
-    .command("interactive")
-    .description("Run interactive CLI wizard for ArchForge X")
+    .command("interactive", { isDefault: true }) // Default command
+    .description("Interactive Wizard (Recommended)")
     .action(async () => {
         await interactiveCLI();
     });
