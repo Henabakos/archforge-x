@@ -16,8 +16,6 @@ export const initCommand = new Command("init")
             return;
         }
 
-        // 2. Define the Professional Template
-        // This includes all fields required by your Zod schema (metadata, project, layers)
         const template = `
 version: "1.0"
 name: "Enterprise Architecture Config"

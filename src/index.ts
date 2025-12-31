@@ -1,19 +1,13 @@
 import { Command } from "commander";
 import chalk from "chalk";
-import path from "path";
 import fs from "fs";
-
-// Core
 import { initCommand } from "./cli/init";
 import { interactiveCLI } from "./cli/interactive";
-import { loadArchitecture, replacePlaceholders } from "./core/architecture/parser";
-import { generateProject } from "./generators/generator";
-
-// Advanced Analysis
+import { loadArchitecture } from "./core/architecture/parser";
+import { generateProject, GeneratorOptions } from "./generators/generator";
 import { analyzeDependencies, reportViolations } from "./analyzers/dependency";
 import { enforceRules, reportFixSuggestions } from "./rules/engine";
 import { generateGraph } from "./visualization/graph";
-import { professionalGenerator } from "./generators/professional";
 
 const program = new Command();
 
@@ -27,8 +21,7 @@ const loadConfig = (configPath: string) => {
     if (!fs.existsSync(configPath)) {
         throw new Error(`Configuration file not found at ${configPath}. Run 'init' first.`);
     }
-    let arch = loadArchitecture(configPath);
-    return replacePlaceholders(arch);
+    return loadArchitecture(configPath);
 };
 
 // --- COMMANDS ---
@@ -45,20 +38,15 @@ program
             console.log(chalk.cyan("🚀 Starting Generator..."));
             const arch = loadConfig(options.config);
 
-            if (options.mode === "professional") {
-                // Professional requires specific context, usually derived from Interactive or enriched YAML
-                // For CLI non-interactive, we infer basic options or warn
-                console.log(chalk.yellow("Note: Professional mode works best with 'interactive' command. Using config defaults."));
-                await professionalGenerator(arch, {
-                    language: (arch.metadata?.language as any) || "ts",
-                    framework: (arch.metadata?.framework as any) || "express",
-                    architecture: (arch.metadata?.type as any) || "clean",
-                    modules: [],
-                    projectName: arch.name || "generated-project"
-                });
-            } else {
-                await generateProject(arch);
-            }
+            const genOptions: GeneratorOptions = {
+                mode: options.mode as 'standard' | 'professional',
+                language: arch.metadata.language,
+                framework: arch.metadata.framework,
+                modules: arch.metadata.modules,
+                projectName: arch.project.name
+            };
+
+            await generateProject(arch, genOptions);
         } catch (err: any) {
             console.error(chalk.red.bold("\n❌ Generation Failed:"), err.message);
             process.exit(1);
@@ -91,7 +79,7 @@ program
     });
 
 program
-    .command("audit") // Renamed from 'rules' to 'audit' for professional feel
+    .command("audit")
     .description("Deep architectural audit with auto-fix suggestions")
     .option("-c, --config <path>", "Path to yaml config", "archforge.yaml")
     .option("-o, --output <file>", "Export audit results")
@@ -117,7 +105,7 @@ program
         try {
             console.log(chalk.cyan("📊 Generating Visualization..."));
             const arch = loadConfig(options.config);
-            const violations = analyzeDependencies(arch); // Visualize violations too
+            const violations = analyzeDependencies(arch);
             await generateGraph(arch, violations, options.output);
         } catch (err: any) {
             console.error(chalk.red.bold("\n❌ Visualization Error:"), err.message);
@@ -125,7 +113,7 @@ program
     });
 
 program
-    .command("interactive", { isDefault: true }) // Default command
+    .command("interactive", { isDefault: true })
     .description("Interactive Wizard (Recommended)")
     .action(async () => {
         await interactiveCLI();

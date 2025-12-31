@@ -1,18 +1,42 @@
 {
   "name": "archforge-x",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Enterprise Architecture Engine for scaffolding, analyzing, and visualizing software architecture.",
+  "main": "dist/index.js",
   "bin": {
     "archforge": "bin/archforge.js"
   },
+  "files": [
+    "dist",
+    "bin",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsc",
-    "dev": "ts-node src/index.ts"
+    "dev": "ts-node src/index.ts",
+    "prepublishOnly": "npm run build",
+    "test": "echo \"Error: no test specified\" && exit 1"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "keywords": [
+    "architecture",
+    "scaffold",
+    "clean-architecture",
+    "ddd",
+    "hexagonal",
+    "dependency-analysis",
+    "cli"
+  ],
+  "author": "Henok",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/henabakos/archforge-x.git"
+  },
+  "bugs": {
+    "url": "https://github.com/henabakos/archforge-x/issues"
+  },
+  "homepage": "https://github.com/henabakos/archforge-x#readme",
   "devDependencies": {
     "@types/fs-extra": "^11.0.4",
     "@types/node": "^25.0.3",

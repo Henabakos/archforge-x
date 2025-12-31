@@ -1,0 +1,30 @@
+# Source and Build
+src/
+tsconfig.json
+.github/
+.agent/
+.vscode/
+
+# Dependencies
+node_modules/
+
+# Environment and Logs
+.env
+*.env
+*.log
+
+# Testing and Coverage
+coverage/
+*.spec.ts
+*.test.ts
+
+# Generated projects (from local testing)
+project/
+express/
+generated-*/
+my-app/
+
+# Misc
+CONTRIBUTING.md
+.npmignore
+.gitignore

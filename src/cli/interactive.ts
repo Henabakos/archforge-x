@@ -1,7 +1,7 @@
 import prompts from "prompts";
 import chalk from "chalk";
-import { professionalGenerator } from "../generators/professional";
-import { ProfessionalOptions } from "../generators/professional";
+import { generateProject, GeneratorOptions } from "../generators/generator";
+import { ArchitectureDefinition } from "../core/architecture/model";
 
 export async function interactiveCLI() {
     console.clear();
@@ -76,7 +76,8 @@ export async function interactiveCLI() {
 
     console.log(chalk.yellow("\n🔧 Generating project..."));
 
-    const options: ProfessionalOptions = {
+    const options: GeneratorOptions = {
+        mode: 'professional',
         language: langResponse.language,
         framework: frameworkResponse.framework,
         architecture: archResponse.architecture,
@@ -84,8 +85,25 @@ export async function interactiveCLI() {
         projectName: projectNameResp.projectName,
     };
 
+    // Create a dummy arch definition for the generator
+    const dummyArch: ArchitectureDefinition = {
+        version: "1.0",
+        name: "Interactive Project",
+        project: {
+            name: projectNameResp.projectName,
+            root: "."
+        },
+        metadata: {
+            type: archResponse.architecture,
+            language: langResponse.language,
+            framework: frameworkResponse.framework,
+            modules: modulesResponse.modules
+        },
+        layers: []
+    };
+
     try {
-        await professionalGenerator({}, options);
+        await generateProject(dummyArch, options);
 
         console.log(chalk.blue(`\n👉 Next steps:`));
         console.log(`   cd ${options.projectName}`);

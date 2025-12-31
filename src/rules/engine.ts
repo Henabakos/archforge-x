@@ -1,6 +1,6 @@
 import chalk from "chalk";
 import { ImportViolation } from "../analyzers/dependency";
-import fs from "fs";
+import fs from "fs-extra";
 import path from "path";
 
 export interface FixSuggestion {
@@ -48,7 +48,6 @@ export function reportFixSuggestions(suggestions: FixSuggestion[], outputFile?: 
 
     console.log(chalk.blue.bold("\n💡 Intelligent Fix Suggestions:"));
 
-    // Group by Principle for educational value
     const grouped = suggestions.reduce((acc, s) => {
         if (!acc[s.principle]) acc[s.principle] = [];
         acc[s.principle].push(s);
@@ -66,7 +65,8 @@ export function reportFixSuggestions(suggestions: FixSuggestion[], outputFile?: 
     }
 
     if (outputFile) {
-        const ext = path.extname(outputFile).toLowerCase();
+        const absoluteOutput = path.resolve(outputFile);
+        const ext = path.extname(absoluteOutput).toLowerCase();
         let content = "";
 
         if (ext === ".json") {
@@ -82,7 +82,7 @@ export function reportFixSuggestions(suggestions: FixSuggestion[], outputFile?: 
                 ).join("\n\n---\n\n");
         }
 
-        fs.writeFileSync(outputFile, content, "utf-8");
-        console.log(chalk.blueBright(`\n📘 Suggestions saved to ${outputFile}`));
+        fs.writeFileSync(absoluteOutput, content, "utf-8");
+        console.log(chalk.blueBright(`\n📘 Suggestions saved to ${absoluteOutput}`));
     }
 }

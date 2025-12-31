@@ -1,4 +1,4 @@
-import fs from "fs";
+import fs from "fs-extra";
 import path from "path";
 import ts from "typescript";
 import chalk from "chalk";
@@ -8,15 +8,15 @@ export interface ImportViolation {
     file: string;
     fromLayer: string;
     importedLayer: string;
-    importPath: string; // Added for context
+    importPath: string;
     type: "forbidden" | "allowed";
-    severity: "error" | "warning"; // Added severity
+    severity: "error" | "warning";
 }
 
 interface AnalyzeOptions {
     ignoreTests?: boolean;
     outputFile?: string;
-    language?: "ts" | "js" | "py" | "go"; // Auto-detect usually, but overrideable
+    language?: "ts" | "js" | "py" | "go";
 }
 
 // --- LANGUAGE PARSERS ---
@@ -30,9 +30,7 @@ const parseImportsTS = (content: string, filePath: string): string[] => {
             const importPath = (node.moduleSpecifier as ts.StringLiteral).text;
             imports.push(importPath);
         }
-        // Handle require() for JS
         if (ts.isVariableStatement(node)) {
-            // simplified detection for require
             const text = node.getText();
             const match = text.match(/require\(['"](.+)['"]\)/);
             if (match) imports.push(match[1]);
@@ -46,11 +44,9 @@ const parseImportsPython = (content: string): string[] => {
     const lines = content.split("\n");
     for (const line of lines) {
         const trimmed = line.trim();
-        // from x.y import z
         const fromMatch = trimmed.match(/^from\s+([\w\.]+)\s+import/);
         if (fromMatch) imports.push(fromMatch[1].replace(/\./g, "/"));
 
-        // import x.y
         const importMatch = trimmed.match(/^import\s+([\w\.]+)/);
         if (importMatch) imports.push(importMatch[1].replace(/\./g, "/"));
     }
@@ -59,11 +55,9 @@ const parseImportsPython = (content: string): string[] => {
 
 const parseImportsGo = (content: string): string[] => {
     const imports: string[] = [];
-    // Single line: import "fmt"
     const singleMatch = content.matchAll(/import\s+"(.+)"/g);
     for (const m of singleMatch) imports.push(m[1]);
 
-    // Multi line: import ( ... )
     const multiBlock = content.match(/import\s+\(([\s\S]*?)\)/);
     if (multiBlock) {
         const lines = multiBlock[1].split("\n");
@@ -82,20 +76,18 @@ export function analyzeDependencies(
     options: AnalyzeOptions = {}
 ): ImportViolation[] {
     const violations: ImportViolation[] = [];
+    const projectRoot = path.resolve(arch.project.root || ".");
 
     function getLayerByPath(filePath: string): ArchitectureLayer | undefined {
         const absoluteFile = path.resolve(filePath);
-        // Sort layers by length desc to match most specific path first (e.g. src/core/domain vs src/core)
         const sortedLayers = [...arch.layers].sort((a, b) => b.path.length - a.path.length);
 
         return sortedLayers.find((layer) => {
-            const layerPath = path.resolve(layer.path);
+            const layerPath = path.resolve(projectRoot, layer.path);
             return absoluteFile.startsWith(layerPath);
         });
     }
 
-    // Heuristic to determine layer from an import string
-    // This is tricky because "import ../domain/user" (TS) differs from "from app.core import domain" (Py)
     function resolveImportedLayer(
         currentFilePath: string,
         importPath: string
@@ -103,40 +95,36 @@ export function analyzeDependencies(
         let absoluteImportPath = "";
 
         if (importPath.startsWith(".")) {
-            // Relative import
             absoluteImportPath = path.resolve(path.dirname(currentFilePath), importPath);
         } else {
-            // Alias or Absolute (e.g., "src/domain" or "github.com/pkg")
-            // We iterate all layers to see if the import string matches a layer's root identifier
-            // This requires the architecture definition to be robust.
-            // For this advanced version, we check if the importPath *includes* the layer path string
+            // Check if the import string starts with any layer path (alias/absolute)
             for (const layer of arch.layers) {
-                // Normalize slashes
                 const normLayer = layer.path.replace(/\\/g, "/");
                 const normImport = importPath.replace(/\\/g, "/");
-                if (normImport.includes(normLayer)) {
+                if (normImport.startsWith(normLayer)) {
                     return layer;
                 }
             }
-            return undefined; // External library or unknown
+            return undefined;
         }
 
         return getLayerByPath(absoluteImportPath);
     }
 
     function scanFolder(folderPath: string) {
-        if (!fs.existsSync(folderPath)) return;
-        const entries = fs.readdirSync(folderPath);
+        const absoluteFolderPath = path.resolve(projectRoot, folderPath);
+        if (!fs.existsSync(absoluteFolderPath)) return;
+
+        const entries = fs.readdirSync(absoluteFolderPath);
 
         for (const entry of entries) {
-            const fullPath = path.join(folderPath, entry);
+            const fullPath = path.join(absoluteFolderPath, entry);
             const stat = fs.statSync(fullPath);
 
             if (stat.isDirectory()) {
-                if (entry === "node_modules" || entry === "__pycache__" || entry === ".git") continue;
+                if (["node_modules", "__pycache__", ".git", "dist"].includes(entry)) continue;
                 scanFolder(fullPath);
             } else if (stat.isFile()) {
-                // Filter by extension
                 if (options.ignoreTests && (entry.includes(".spec") || entry.includes("_test"))) continue;
 
                 const ext = path.extname(entry);
@@ -154,7 +142,7 @@ export function analyzeDependencies(
         const content = fs.readFileSync(filePath, "utf-8");
         let imports: string[] = [];
 
-        if (ext === ".ts" || ext === ".tsx" || ext === ".js" || ext === ".jsx") imports = parseImportsTS(content, filePath);
+        if ([".ts", ".tsx", ".js", ".jsx"].includes(ext)) imports = parseImportsTS(content, filePath);
         else if (ext === ".py") imports = parseImportsPython(content);
         else if (ext === ".go") imports = parseImportsGo(content);
 
@@ -162,10 +150,9 @@ export function analyzeDependencies(
             const importedLayer = resolveImportedLayer(filePath, importStr);
             if (!importedLayer || importedLayer.name === currentLayer.name) continue;
 
-            // Rule 1: Forbidden
             if (currentLayer.forbiddenImports?.includes(importedLayer.name)) {
                 violations.push({
-                    file: path.relative(process.cwd(), filePath),
+                    file: path.relative(projectRoot, filePath),
                     fromLayer: currentLayer.name,
                     importedLayer: importedLayer.name,
                     importPath: importStr,
@@ -174,22 +161,19 @@ export function analyzeDependencies(
                 });
             }
 
-            // Rule 2: Allowed (Strict Mode)
-            // If allowedImports is defined, ONLY those are allowed.
             if (currentLayer.allowedImports && !currentLayer.allowedImports.includes(importedLayer.name)) {
                 violations.push({
-                    file: path.relative(process.cwd(), filePath),
+                    file: path.relative(projectRoot, filePath),
                     fromLayer: currentLayer.name,
                     importedLayer: importedLayer.name,
                     importPath: importStr,
                     type: "allowed",
-                    severity: "warning" // Strictly enforcing strict mode usually warrants an error, but warning for existing projects
+                    severity: "warning"
                 });
             }
         }
     }
 
-    // Start scanning
     arch.layers.forEach((layer) => scanFolder(layer.path));
 
     return violations;
@@ -206,7 +190,6 @@ export function reportViolations(
 
     console.log(chalk.red.bold(`❌ Found ${violations.length} Architecture Violations:`));
 
-    // Group by Layer for cleaner output
     const grouped = violations.reduce((acc, v) => {
         const key = `${v.fromLayer} -> ${v.importedLayer}`;
         if (!acc[key]) acc[key] = [];
@@ -225,12 +208,12 @@ export function reportViolations(
         });
     });
 
-    // Save report logic...
     if (options.outputFile) {
-        const ext = path.extname(options.outputFile).toLowerCase();
+        const absoluteOutput = path.resolve(options.outputFile);
+        const ext = path.extname(absoluteOutput).toLowerCase();
         const content = ext === ".json" ? JSON.stringify(violations, null, 2) :
             violations.map(v => `[${v.severity.toUpperCase()}] ${v.fromLayer} -> ${v.importedLayer} in ${v.file}`).join("\n");
-        fs.writeFileSync(options.outputFile, content, "utf-8");
-        console.log(chalk.blueBright(`\n📄 Detailed report saved to ${options.outputFile}`));
+        fs.writeFileSync(absoluteOutput, content, "utf-8");
+        console.log(chalk.blueBright(`\n📄 Detailed report saved to ${absoluteOutput}`));
     }
 }
