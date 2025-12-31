@@ -57,7 +57,7 @@ export class NestJSGenerator extends BaseGenerator {
         "pino-http": "^8.3.3",
         "zod": "^3.22.2",
         "ioredis": "^5.3.2",
-        "class-validator": "^0.14.0",
+        "class-validator": "^0.14.3",
         "class-transformer": "^0.5.1",
         ...(options.orm === "prisma" ? { "@prisma/client": "^5.0.0" } : {})
       },
