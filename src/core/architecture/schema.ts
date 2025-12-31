@@ -7,15 +7,36 @@ export const layerSchema = z.object({
     description: z.string().optional(),
     allowedImports: z.array(z.string()).optional(),
     forbiddenImports: z.array(z.string()).optional(),
+    canImport: z.array(z.string()).optional(),
     strict: z.boolean().optional(),
 });
 
 export const metadataSchema = z.object({
-    type: z.enum(['clean', 'ddd', 'layered', 'hexagonal', 'microservices']),
+    type: z.enum(['clean', 'ddd', 'layered', 'hexagonal', 'microservices', 'mvc']),
     language: z.enum(['ts', 'js', 'py', 'go']),
     framework: z.string().optional(),
+    orm: z.string().optional(),
+    database: z.string().optional(),
     modules: z.array(z.string()).optional(),
     version: z.string().optional(),
+});
+
+export const namingSchema = z.object({
+    services: z.string().optional(),
+    repositories: z.string().optional(),
+    controllers: z.string().optional(),
+    entities: z.string().optional(),
+});
+
+export const rulesSchema = z.object({
+    forbidDirectDbAccess: z.boolean().optional(),
+    forbidFrameworkInDomain: z.boolean().optional(),
+    enforceLayerBoundaries: z.boolean().optional(),
+});
+
+export const customStructureSchema = z.object({
+    enabled: z.boolean(),
+    folders: z.array(z.object({ path: z.string() })),
 });
 
 export const architectureSchema = z.object({
@@ -28,5 +49,8 @@ export const architectureSchema = z.object({
     }),
     metadata: metadataSchema,
     layers: z.array(layerSchema),
+    naming: namingSchema.optional(),
+    rules: rulesSchema.optional(),
+    customStructure: customStructureSchema.optional(),
     strict: z.boolean().optional(),
 });

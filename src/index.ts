@@ -3,6 +3,7 @@ import chalk from "chalk";
 import fs from "fs";
 import { initCommand } from "./cli/init";
 import { interactiveCLI } from "./cli/interactive";
+import { syncCommand } from "./cli/commands/sync";
 import { loadArchitecture } from "./core/architecture/parser";
 import { generateProject, GeneratorOptions } from "./generators/generator";
 import { analyzeDependencies, reportViolations } from "./analyzers/dependency";
@@ -29,6 +30,13 @@ const loadConfig = (configPath: string) => {
 program.addCommand(initCommand);
 
 program
+    .command("sync")
+    .description("Sync architecture with archforge.yaml and validate structure")
+    .action(async () => {
+        await syncCommand();
+    });
+
+program
     .command("generate")
     .description("Scaffold a project based on architecture definition")
     .option("-c, --config <path>", "Path to yaml config", "archforge.yaml")
@@ -43,7 +51,9 @@ program
                 language: arch.metadata.language,
                 framework: arch.metadata.framework,
                 modules: arch.metadata.modules,
-                projectName: arch.project.name
+                projectName: arch.project.name,
+                orm: arch.metadata.orm,
+                database: arch.metadata.database
             };
 
             await generateProject(arch, genOptions);

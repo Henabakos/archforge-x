@@ -53,13 +53,50 @@ export async function interactiveCLI() {
         ],
     });
 
+    const ormResponse = await prompts({
+        type: "select",
+        name: "orm",
+        message: "Select ORM:",
+        choices:
+            langResponse.language === "ts" || langResponse.language === "js"
+                ? [
+                    { title: "Prisma", value: "prisma" },
+                    { title: "TypeORM", value: "typeorm" },
+                    { title: "Sequelize", value: "sequelize" },
+                    { title: "Drizzle", value: "drizzle" },
+                    { title: "None", value: "none" },
+                ]
+                : langResponse.language === "py"
+                    ? [
+                        { title: "SQLAlchemy", value: "sqlalchemy" },
+                        { title: "Django ORM", value: "django" },
+                        { title: "None", value: "none" },
+                    ]
+                    : [
+                        { title: "GORM", value: "gorm" },
+                        { title: "SQLC", value: "sqlc" },
+                        { title: "None", value: "none" },
+                    ],
+    });
+
+    const dbResponse = await prompts({
+        type: ormResponse.orm === "none" ? null : "select",
+        name: "database",
+        message: "Select Database:",
+        choices: [
+            { title: "PostgreSQL", value: "postgresql" },
+            { title: "MySQL", value: "mysql" },
+            { title: "SQLite", value: "sqlite" },
+            { title: "MongoDB", value: "mongodb" },
+        ],
+    });
+
     const modulesResponse = await prompts({
         type: "multiselect",
         name: "modules",
         message: "Select optional modules:",
         choices: [
             { title: "Authentication (JWT)", value: "auth" },
-            { title: "Database (ORM setup)", value: "db" },
             { title: "Caching (Redis)", value: "cache" },
             { title: "Docker Support", value: "docker" },
             { title: "CI/CD (GitHub Actions)", value: "ci" },
@@ -77,12 +114,14 @@ export async function interactiveCLI() {
     console.log(chalk.yellow("\n🔧 Generating project..."));
 
     const options: GeneratorOptions = {
-        mode: 'professional',
+        // mode: 'professional',
         language: langResponse.language,
         framework: frameworkResponse.framework,
         architecture: archResponse.architecture,
         modules: modulesResponse.modules,
         projectName: projectNameResp.projectName,
+        orm: ormResponse.orm,
+        database: dbResponse.database,
     };
 
     // Create a dummy arch definition for the generator
@@ -97,7 +136,9 @@ export async function interactiveCLI() {
             type: archResponse.architecture,
             language: langResponse.language,
             framework: frameworkResponse.framework,
-            modules: modulesResponse.modules
+            modules: modulesResponse.modules,
+            orm: ormResponse.orm,
+            database: dbResponse.database
         },
         layers: []
     };

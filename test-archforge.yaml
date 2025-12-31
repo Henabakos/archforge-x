@@ -1,0 +1,28 @@
+version: "1.0"
+name: "Test Project"
+project:
+  name: "test-project"
+metadata:
+  type: "clean"
+  language: "ts"
+  framework: "express"
+  orm: "prisma"
+  database: "postgresql"
+layers:
+  - name: "domain"
+    path: "src/domain"
+    canImport: []
+  - name: "application"
+    path: "src/application"
+    canImport: ["domain"]
+  - name: "infrastructure"
+    path: "src/infrastructure"
+    canImport: ["domain", "application"]
+  - name: "presentation"
+    path: "src/presentation"
+    canImport: ["application"]
+naming:
+  services: "*Service"
+  repositories: "*Repository"
+rules:
+  enforceLayerBoundaries: true
