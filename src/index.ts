@@ -1,7 +1,6 @@
 import { Command } from "commander";
 import chalk from "chalk";
 import fs from "fs";
-import { initCommand } from "./cli/init";
 import { interactiveCLI } from "./cli/interactive";
 import { syncCommand } from "./cli/commands/sync";
 import { loadArchitecture } from "./core/architecture/parser";
@@ -27,18 +26,24 @@ const loadConfig = (configPath: string) => {
 
 // --- COMMANDS ---
 
-program.addCommand(initCommand);
+program
+    .command("init")
+    .description("Initialize a new project with interactive wizard (Recommended)")
+    .action(async () => {
+        await interactiveCLI();
+    });
 
 program
     .command("sync")
-    .description("Sync architecture with archforge.yaml and validate structure")
+    .description("Synchronize architecture with archforge.yaml and validate structure")
     .action(async () => {
         await syncCommand();
     });
 
 program
     .command("generate")
-    .description("Scaffold a project based on architecture definition")
+    .alias("create")
+    .description("Scaffold a project or module based on architecture definition")
     .option("-c, --config <path>", "Path to yaml config", "archforge.yaml")
     .option("-m, --mode <mode>", "Generation mode: 'standard' or 'professional'", "professional")
     .action(async (options) => {
@@ -64,14 +69,15 @@ program
     });
 
 program
-    .command("analyze")
-    .description("Static analysis of dependency graph against rules")
+    .command("validate")
+    .alias("check")
+    .description("Validate project structure and dependencies against rules")
     .option("-c, --config <path>", "Path to yaml config", "archforge.yaml")
     .option("--ignore-tests", "Exclude test files from analysis")
     .option("-o, --output <file>", "Export report to JSON/Markdown")
     .action((options) => {
         try {
-            console.log(chalk.cyan("🔍 Analyzing Dependencies..."));
+            console.log(chalk.cyan("🔍 Validating Architecture..."));
             const arch = loadConfig(options.config);
 
             const violations = analyzeDependencies(arch, {
@@ -83,14 +89,14 @@ program
 
             if (violations.some(v => v.severity === "error")) process.exit(1);
         } catch (err: any) {
-            console.error(chalk.red.bold("\n❌ Analysis Error:"), err.message);
+            console.error(chalk.red.bold("\n❌ Validation Error:"), err.message);
             process.exit(1);
         }
     });
 
 program
     .command("audit")
-    .description("Deep architectural audit with auto-fix suggestions")
+    .description("Perform a deep architectural audit with auto-fix suggestions")
     .option("-c, --config <path>", "Path to yaml config", "archforge.yaml")
     .option("-o, --output <file>", "Export audit results")
     .action((options) => {
@@ -107,8 +113,9 @@ program
     });
 
 program
-    .command("visualize")
-    .description("Generate visual dependency graph (SVG)")
+    .command("graph")
+    .alias("visualize")
+    .description("Generate a visual dependency graph (SVG)")
     .option("-c, --config <path>", "Path to yaml config", "archforge.yaml")
     .option("-o, --output <file>", "Output file path", "architecture-graph.svg")
     .action(async (options) => {
@@ -122,11 +129,9 @@ program
         }
     });
 
-program
-    .command("interactive", { isDefault: true })
-    .description("Interactive Wizard (Recommended)")
-    .action(async () => {
-        await interactiveCLI();
-    });
+// Set default command to init
+program.action(async () => {
+    await interactiveCLI();
+});
 
 program.parse(process.argv);

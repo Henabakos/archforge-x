@@ -89,6 +89,18 @@ archforge generate module user
 ```
 
 - **Usage**: Use this to quickly add new features, layers, or modules that follow the project's established patterns.
+- **Alias**: `create`
+
+### graph
+
+The `graph` command generates a visual representation of your project's architecture.
+
+```bash
+archforge graph
+```
+
+- **Output**: Generates an `architecture-graph.svg` file showing the relationships and dependencies between your project's layers.
+- **Alias**: `visualize`
 
 ## Configuration (archforge.yaml)
 
