@@ -1,2 +1,44 @@
-/node_modules
-/dist
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build output
+dist/
+build/
+*.tsbuildinfo
+
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.env
+
+# Debug logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Testing
+coverage/
+*.lcov
+
+# Generated projects (from ArchForge tests/usage)
+project/
+express/
+generated-*/
+my-app/
+
+# OS
+Thumbs.db
+desktop.ini

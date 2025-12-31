@@ -1,4 +1,4 @@
-import fs from "fs";
+import fs from "fs-extra";
 import path from "path";
 import { ImportViolation } from "../analyzers/dependency";
 import { ArchitectureDefinition } from "../core/architecture/model";
@@ -10,42 +10,77 @@ export function generateGraph(
     violations: ImportViolation[] = [],
     outputFile: string = "archgraph.svg"
 ) {
-    const layerNames = arch.layers.map((l) => l.name);
+    const violationMap = new Map<string, number>();
+    violations.forEach(v => {
+        const key = `${v.fromLayer}->${v.importedLayer}`;
+        violationMap.set(key, (violationMap.get(key) || 0) + 1);
+    });
 
-    // Map violations for highlighting
-    const violationSet = new Set(
-        violations.map((v) => `${v.fromLayer}->${v.importedLayer}`)
-    );
+    let dot = `digraph G {
+      rankdir=TB;
+      splines=ortho;
+      node [shape=component, style="filled,rounded", fontname="Helvetica", penwidth=2];
+      edge [fontname="Helvetica", fontsize=10];
+      
+      subgraph cluster_legend {
+        label="Legend";
+        fontsize=10;
+        style=dashed;
+        "Allowed" [shape=box, color="#2ecc71", fontcolor="#2ecc71"];
+        "Forbidden" [shape=box, color="#e74c3c", fontcolor="#e74c3c"];
+      }
+    `;
 
-    let dot = "digraph G {\n  rankdir=LR;\n  node [shape=box, style=filled, color=lightblue];\n";
+    arch.layers.forEach((layer) => {
+        const color = "#ecf0f1";
+        const borderColor = "#2c3e50";
+        dot += `  "${layer.name}" [label=<<B>${layer.name}</B><BR/><FONT POINT-SIZE="10">${layer.path}</FONT>>, fillcolor="${color}", color="${borderColor}"];\n`;
+    });
 
-    // Add nodes
-    for (const layer of arch.layers) {
-        dot += `  "${layer.name}" [label="${layer.name}"];\n`;
-    }
-
-    // Add edges
-    for (const vLayer of arch.layers) {
-        for (const allowed of vLayer.allowedImports || []) {
-            const edgeColor = violationSet.has(`${vLayer.name}->${allowed}`) ? "red" : "black";
-            dot += `  "${vLayer.name}" -> "${allowed}" [color=${edgeColor}];\n`;
+    arch.layers.forEach((layer) => {
+        if (layer.allowedImports) {
+            layer.allowedImports.forEach((target) => {
+                dot += `  "${layer.name}" -> "${target}" [color="#2ecc71", penwidth=2, label="allowed"];\n`;
+            });
         }
-        for (const forbidden of vLayer.forbiddenImports || []) {
-            const edgeColor = violationSet.has(`${vLayer.name}->${forbidden}`) ? "red" : "grey";
-            dot += `  "${vLayer.name}" -> "${forbidden}" [color=${edgeColor}, style=dashed];\n`;
+
+        if (layer.forbiddenImports) {
+            layer.forbiddenImports.forEach((target) => {
+                const key = `${layer.name}->${target}`;
+                const count = violationMap.get(key);
+
+                if (count) {
+                    dot += `  "${layer.name}" -> "${target}" [color="#e74c3c", penwidth=3, style=bold, fontcolor="red", label="✖ ${count} violations"];\n`;
+                }
+            });
         }
-    }
+
+        violations.forEach(v => {
+            if (v.fromLayer === layer.name) {
+                const isExplicitlyForbidden = layer.forbiddenImports?.includes(v.importedLayer);
+                const isExplicitlyAllowed = layer.allowedImports?.includes(v.importedLayer);
+
+                if (!isExplicitlyForbidden && !isExplicitlyAllowed) {
+                    const key = `${v.fromLayer}->${v.importedLayer}`;
+                    if (!dot.includes(`"${v.fromLayer}" -> "${v.importedLayer}"`)) {
+                        const count = violationMap.get(key);
+                        dot += `  "${v.fromLayer}" -> "${v.importedLayer}" [color="#f39c12", style=dashed, penwidth=2, label="⚠ ${count} warning"];\n`;
+                    }
+                }
+            }
+        });
+    });
 
     dot += "}";
 
-    // Generate SVG with viz.js
     const viz = new Viz({ Module, render });
     viz.renderString(dot)
         .then((svg: string) => {
-            fs.writeFileSync(path.resolve(outputFile), svg, "utf-8");
-            console.log(`📊 Architecture graph saved to ${outputFile}`);
+            const absoluteOutput = path.resolve(outputFile);
+            fs.writeFileSync(absoluteOutput, svg, "utf-8");
+            console.log(`📊 High-resolution architecture graph saved to ${absoluteOutput}`);
         })
         .catch((err: any) => {
-            console.error("❌ Error generating graph:", err);
+            console.error("❌ Error generating visualization:", err);
         });
 }
