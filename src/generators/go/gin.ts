@@ -1,5 +1,6 @@
 import { BaseGenerator, GeneratorOptions } from "../base";
 import { ArchitectureDefinition } from "../../core/architecture/model";
+import { getPackageVersion } from "../templates/package-versions";
 
 export class GoGinGenerator extends BaseGenerator {
     protected getGeneratorName(): string {
@@ -14,18 +15,26 @@ export class GoGinGenerator extends BaseGenerator {
     }
 
     private generateCommonFiles(root: string, projectName: string, options: GeneratorOptions) {
+        // Go uses v1.2.3 format, remove ^ prefix and ensure v prefix
+        const getGoVersion = (pkg: string) => {
+            const version = getPackageVersion(pkg, "go");
+            // Remove ^ if present, ensure v prefix
+            const cleanVersion = version.replace(/^\^/, "");
+            return cleanVersion.startsWith("v") ? cleanVersion : `v${cleanVersion}`;
+        };
+
         this.writeFile(root, "go.mod", `
 module ${projectName}
 
 go 1.21
 
 require (
-    github.com/gin-gonic/gin v1.9.1
-    github.com/joho/godotenv v1.5.1
-    ${options.orm === 'gorm' ? 'gorm.io/gorm v1.25.5' : ''}
-    ${options.orm === 'gorm' && options.database === 'postgresql' ? 'gorm.io/driver/postgres v1.5.4' : ''}
-    ${options.orm === 'gorm' && options.database === 'mysql' ? 'gorm.io/driver/mysql v1.5.2' : ''}
-    ${options.orm === 'gorm' && options.database === 'sqlite' ? 'gorm.io/driver/sqlite v1.5.4' : ''}
+    github.com/gin-gonic/gin ${getGoVersion("gin")}
+    github.com/joho/godotenv ${getGoVersion("godotenv")}
+    ${options.orm === 'gorm' ? `gorm.io/gorm ${getGoVersion("gorm")}` : ''}
+    ${options.orm === 'gorm' && options.database === 'postgresql' ? `gorm.io/driver/postgres ${getGoVersion("gorm.io/driver/postgres")}` : ''}
+    ${options.orm === 'gorm' && options.database === 'mysql' ? `gorm.io/driver/mysql ${getGoVersion("gorm.io/driver/mysql")}` : ''}
+    ${options.orm === 'gorm' && options.database === 'sqlite' ? `gorm.io/driver/sqlite ${getGoVersion("gorm.io/driver/sqlite")}` : ''}
 )
         `.trim());
 
@@ -208,98 +217,7 @@ type User struct {
         }
     }
 
-    protected generateDocker(root: string, options: GeneratorOptions): void {
-        const dbService = options.database === "postgresql" ? `
-  db:
-    image: postgres:15-alpine
-    environment:
-      - POSTGRES_USER=user
-      - POSTGRES_PASSWORD=password
-      - POSTGRES_DB=appdb
-    ports:
-      - "5432:5432"
-        ` : options.database === "mysql" ? `
-  db:
-    image: mysql:8
-    environment:
-      - MYSQL_ROOT_PASSWORD=password
-      - MYSQL_DATABASE=appdb
-    ports:
-      - "3306:3306"
-        ` : "";
-
-        const dbUrl = options.database === "postgresql" ? "host=db user=user password=password dbname=appdb port=5432 sslmode=disable" :
-            options.database === "mysql" ? "root:password@tcp(db:3306)/appdb?charset=utf8mb4&parseTime=True&loc=Local" :
-                "app.db";
-
-        this.writeFile(root, "Dockerfile", `
-FROM golang:1.21-alpine AS builder
-WORKDIR /app
-COPY go.mod go.sum ./
-RUN go mod download
-COPY . .
-RUN go build -o main cmd/server/main.go
-
-FROM alpine:latest
-WORKDIR /app
-COPY --from=builder /app/main .
-COPY --from=builder /app/.env .
-EXPOSE 8080
-CMD ["./main"]
-        `);
-
-        this.writeFile(root, "docker-compose.yml", `
-version: '3.8'
-services:
-  app:
-    build: .
-    ports:
-      - "8080:8080"
-    environment:
-      - PORT=8080
-      - ENV=production
-      - DATABASE_URL=${dbUrl}
-    depends_on:
-      ${dbService ? "- db" : ""}
-    restart: always
-  ${dbService}
-        `);
-    }
-
-    protected generateCI(root: string, options: GeneratorOptions): void {
-        this.writeFile(root, ".github/workflows/ci.yml", `
-name: CI
-
-on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-
-    steps:
-    - uses: actions/checkout@v3
-    - name: Set up Go
-      uses: actions/setup-go@v4
-      with:
-        go-version: '1.21'
-    - name: Check Architecture Boundaries
-      uses: golangci/golangci-lint-action@v3
-      with:
-        version: latest
-    - name: Architecture Sync & Validation
-      run: |
-        # In a real scenario, archforge would be installed
-        echo "Running archforge sync..."
-    - name: Build
-      run: go build -v ./...
-    - name: Test
-      run: go test -v ./...
-        `);
-    }
+    // Docker and CI generation is handled by BaseGenerator using templates
 
     private generateGORMSetup(root: string, options: GeneratorOptions) {
         const driver = options.database === "postgresql" ? "postgres" :

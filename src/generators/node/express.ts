@@ -1,5 +1,6 @@
 import { BaseGenerator, GeneratorOptions } from "../base";
 import { ArchitectureDefinition } from "../../core/architecture/model";
+import { getPackageVersion } from "../templates/package-versions";
 
 export class ExpressGenerator extends BaseGenerator {
     protected getGeneratorName(): string {
@@ -39,35 +40,38 @@ export class ExpressGenerator extends BaseGenerator {
                 "test": "jest"
             },
             dependencies: {
-                "express": "^4.18.2",
-                "express-async-errors": "^3.1.1",
-                "cors": "^2.8.5",
-                "dotenv": "^16.3.1",
-                "helmet": "^7.0.0",
-                "morgan": "^1.10.0",
-                "winston": "^3.10.0",
-                "uuid": "^9.0.0",
-                "zod": "^3.22.2",
-                "ioredis": "^5.3.2",
-                "http-status-codes": "^2.2.0",
-                ...(options.orm === "prisma" ? { "@prisma/client": "^5.0.0" } : {}),
-                ...(options.orm === "typeorm" ? { "typeorm": "^0.3.17", "reflect-metadata": "^0.1.13" } : {})
+                "express": getPackageVersion("express"),
+                "express-async-errors": getPackageVersion("express-async-errors"),
+                "cors": getPackageVersion("cors"),
+                "dotenv": getPackageVersion("dotenv"),
+                "helmet": getPackageVersion("helmet"),
+                "morgan": getPackageVersion("morgan"),
+                "winston": getPackageVersion("winston"),
+                "uuid": getPackageVersion("uuid"),
+                "zod": getPackageVersion("zod"),
+                "ioredis": getPackageVersion("ioredis"),
+                "http-status-codes": getPackageVersion("http-status-codes"),
+                ...(options.orm === "prisma" ? { "@prisma/client": getPackageVersion("@prisma/client") } : {}),
+                ...(options.orm === "typeorm" ? { 
+                    "typeorm": getPackageVersion("typeorm"),
+                    "reflect-metadata": getPackageVersion("reflect-metadata")
+                } : {})
             },
             devDependencies: {
-                "@types/express": "^4.17.17",
-                "@types/cors": "^2.8.13",
-                "@types/node": "^20.4.5",
-                "@types/morgan": "^1.10.0",
-                "@types/uuid": "^9.0.2",
-                "typescript": "^5.1.6",
-                "ts-node-dev": "^2.0.0",
-                "eslint": "^8.45.0",
-                "eslint-plugin-import": "^2.27.5",
-                "jest": "^29.6.1",
-                "ts-jest": "^29.1.1",
-                "@types/jest": "^29.5.3",
-                "pino-pretty": "^10.2.0",
-                ...(options.orm === "prisma" ? { "prisma": "^5.0.0" } : {})
+                "@types/express": getPackageVersion("@types/express"),
+                "@types/cors": getPackageVersion("@types/cors"),
+                "@types/node": getPackageVersion("@types/node"),
+                "@types/morgan": getPackageVersion("@types/morgan"),
+                "@types/uuid": getPackageVersion("@types/uuid"),
+                "typescript": getPackageVersion("typescript"),
+                "ts-node-dev": getPackageVersion("ts-node-dev"),
+                "eslint": getPackageVersion("eslint"),
+                "eslint-plugin-import": getPackageVersion("eslint-plugin-import"),
+                "jest": getPackageVersion("jest"),
+                "ts-jest": getPackageVersion("ts-jest"),
+                "@types/jest": getPackageVersion("@types/jest"),
+                "pino-pretty": getPackageVersion("pino-pretty"),
+                ...(options.orm === "prisma" ? { "prisma": getPackageVersion("prisma") } : {})
             }
         }, null, 2));
 
@@ -828,103 +832,7 @@ app.listen(PORT, () => {
         `);
     }
 
-    protected generateDocker(root: string, options: GeneratorOptions): void {
-        const dbService = options.database === "postgresql" ? `
-  db:
-    image: postgres:15-alpine
-    environment:
-      - POSTGRES_USER=user
-      - POSTGRES_PASSWORD=password
-      - POSTGRES_DB=appdb
-    ports:
-      - "5432:5432"
-        ` : options.database === "mysql" ? `
-  db:
-    image: mysql:8
-    environment:
-      - MYSQL_ROOT_PASSWORD=password
-      - MYSQL_DATABASE=appdb
-    ports:
-      - "3306:3306"
-        ` : "";
-
-        const dbUrl = options.database === "postgresql" ? "postgresql://user:password@db:5432/appdb?schema=public" :
-            options.database === "mysql" ? "mysql://root:password@db:3306/appdb" : "";
-
-        this.writeFile(root, "Dockerfile", `
-FROM node:18-alpine AS builder
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci
-COPY . .
-${options.orm === 'prisma' ? 'RUN npx prisma generate' : ''}
-RUN npm run build
-
-FROM node:18-alpine
-WORKDIR /app
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/package*.json ./
-${options.orm === 'prisma' ? 'COPY --from=builder /app/prisma ./prisma' : ''}
-RUN npm ci --production
-${options.orm === 'prisma' ? 'RUN npx prisma generate' : ''}
-EXPOSE 3000
-CMD ["npm", "start"]
-        `);
-
-        this.writeFile(root, "docker-compose.yml", `
-version: '3.8'
-services:
-  app:
-    build: .
-    ports:
-      - "3000:3000"
-    environment:
-      - PORT=3000
-      - NODE_ENV=production
-      ${dbUrl ? `- DATABASE_URL=\${DATABASE_URL:-${dbUrl}}` : ""}
-      - REDIS_URL=redis://cache:6379
-    depends_on:
-      ${dbService ? "- db" : ""}
-      - cache
-    restart: always
-  ${dbService}
-  cache:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
-        `);
-    }
-
-    protected generateCI(root: string, options: GeneratorOptions): void {
-        this.writeFile(root, ".github/workflows/ci.yml", `
-name: CI
-
-on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-
-    steps:
-    - uses: actions/checkout@v3
-    - name: Use Node.js 18.x
-      uses: actions/setup-node@v3
-      with:
-        node-version: 18.x
-        cache: 'npm'
-    - run: npm ci
-    ${options.orm === 'prisma' ? '- run: npx prisma generate' : ''}
-    - name: Architecture Sync & Validation
-      run: npx archforge sync
-    - run: npm run lint
-    - run: npm test
-    - run: npm run build
-        `);
-    }
+    // Docker and CI generation is handled by BaseGenerator using templates
 
     private generatePrismaSchema(root: string, options: GeneratorOptions) {
         const provider = options.database === "mongodb" ? "mongodb" :

@@ -1,5 +1,6 @@
 import { BaseGenerator, GeneratorOptions } from "../base";
 import { ArchitectureDefinition } from "../../core/architecture/model";
+import { getPackageVersion } from "../templates/package-versions";
 
 export class NestJSGenerator extends BaseGenerator {
   protected getGeneratorName(): string {
@@ -46,46 +47,46 @@ export class NestJSGenerator extends BaseGenerator {
         "test:e2e": "jest --config ./test/jest-e2e.json"
       },
       dependencies: {
-        "@nestjs/common": "^10.0.0",
-        "@nestjs/core": "^10.0.0",
-        "@nestjs/platform-express": "^10.0.0",
-        "@nestjs/config": "^3.0.0",
-        "@nestjs/terminus": "^10.0.0",
-        "reflect-metadata": "^0.1.13",
-        "rxjs": "^7.8.1",
-        "nestjs-pino": "^3.3.0",
-        "pino-http": "^8.3.3",
-        "zod": "^3.22.2",
-        "ioredis": "^5.3.2",
-        "class-validator": "^0.14.3",
-        "class-transformer": "^0.5.1",
-        ...(options.orm === "prisma" ? { "@prisma/client": "^5.0.0" } : {})
+        "@nestjs/common": getPackageVersion("@nestjs/common"),
+        "@nestjs/core": getPackageVersion("@nestjs/core"),
+        "@nestjs/platform-express": getPackageVersion("@nestjs/platform-express"),
+        "@nestjs/config": getPackageVersion("@nestjs/config"),
+        "@nestjs/terminus": getPackageVersion("@nestjs/terminus"),
+        "reflect-metadata": getPackageVersion("reflect-metadata"),
+        "rxjs": getPackageVersion("rxjs"),
+        "nestjs-pino": getPackageVersion("nestjs-pino"),
+        "pino-http": getPackageVersion("pino-http"),
+        "zod": getPackageVersion("zod"),
+        "ioredis": getPackageVersion("ioredis"),
+        "class-validator": getPackageVersion("class-validator"),
+        "class-transformer": getPackageVersion("class-transformer"),
+        ...(options.orm === "prisma" ? { "@prisma/client": getPackageVersion("@prisma/client") } : {})
       },
       devDependencies: {
-        "@nestjs/cli": "^10.0.0",
-        "@nestjs/schematics": "^10.0.0",
-        "@nestjs/testing": "^10.0.0",
-        "@types/express": "^4.17.17",
-        "@types/jest": "^29.5.2",
-        "@types/node": "^20.3.1",
-        "@types/supertest": "^2.0.12",
-        "@typescript-eslint/eslint-plugin": "^6.0.0",
-        "@typescript-eslint/parser": "^6.0.0",
-        "eslint": "^8.42.0",
-        "eslint-config-prettier": "^9.0.0",
-        "eslint-plugin-prettier": "^5.0.0",
-        "eslint-plugin-import": "^2.27.5",
-        "jest": "^29.5.0",
-        "prettier": "^3.0.0",
-        "pino-pretty": "^10.0.0",
-        "source-map-support": "^0.5.21",
-        "supertest": "^6.3.3",
-        "ts-jest": "^29.1.0",
-        "ts-loader": "^9.4.3",
-        "ts-node": "^10.9.1",
-        "tsconfig-paths": "^4.2.0",
-        "typescript": "^5.1.3",
-        ...(options.orm === "prisma" ? { "prisma": "^5.0.0" } : {})
+        "@nestjs/cli": getPackageVersion("@nestjs/cli"),
+        "@nestjs/schematics": getPackageVersion("@nestjs/schematics"),
+        "@nestjs/testing": getPackageVersion("@nestjs/testing"),
+        "@types/express": getPackageVersion("@types/express"),
+        "@types/jest": getPackageVersion("@types/jest"),
+        "@types/node": getPackageVersion("@types/node"),
+        "@types/supertest": getPackageVersion("@types/supertest"),
+        "@typescript-eslint/eslint-plugin": getPackageVersion("@typescript-eslint/eslint-plugin"),
+        "@typescript-eslint/parser": getPackageVersion("@typescript-eslint/parser"),
+        "eslint": getPackageVersion("eslint"),
+        "eslint-config-prettier": getPackageVersion("eslint-config-prettier"),
+        "eslint-plugin-prettier": getPackageVersion("eslint-plugin-prettier"),
+        "eslint-plugin-import": getPackageVersion("eslint-plugin-import"),
+        "jest": getPackageVersion("jest"),
+        "prettier": getPackageVersion("prettier"),
+        "pino-pretty": getPackageVersion("pino-pretty"),
+        "source-map-support": getPackageVersion("source-map-support"),
+        "supertest": getPackageVersion("supertest"),
+        "ts-jest": getPackageVersion("ts-jest"),
+        "ts-loader": getPackageVersion("ts-loader"),
+        "ts-node": getPackageVersion("ts-node"),
+        "tsconfig-paths": getPackageVersion("tsconfig-paths"),
+        "typescript": getPackageVersion("typescript"),
+        ...(options.orm === "prisma" ? { "prisma": getPackageVersion("prisma") } : {})
       },
       jest: {
         "moduleFileExtensions": ["js", "json", "ts"],
@@ -662,103 +663,7 @@ bootstrap();
     `);
   }
 
-  protected generateDocker(root: string, options: GeneratorOptions): void {
-    const dbService = options.database === "postgresql" ? `
-  db:
-    image: postgres:15-alpine
-    environment:
-      - POSTGRES_USER=user
-      - POSTGRES_PASSWORD=password
-      - POSTGRES_DB=appdb
-    ports:
-      - "5432:5432"
-        ` : options.database === "mysql" ? `
-  db:
-    image: mysql:8
-    environment:
-      - MYSQL_ROOT_PASSWORD=password
-      - MYSQL_DATABASE=appdb
-    ports:
-      - "3306:3306"
-        ` : "";
-
-    const dbUrl = options.database === "postgresql" ? "postgresql://user:password@db:5432/appdb?schema=public" :
-      options.database === "mysql" ? "mysql://root:password@db:3306/appdb" : "";
-
-    this.writeFile(root, "Dockerfile", `
-FROM node:18-alpine AS builder
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci
-COPY . .
-${options.orm === 'prisma' ? 'RUN npx prisma generate' : ''}
-RUN npm run build
-
-FROM node:18-alpine
-WORKDIR /app
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/package*.json ./
-${options.orm === 'prisma' ? 'COPY --from=builder /app/prisma ./prisma' : ''}
-RUN npm ci --production
-${options.orm === 'prisma' ? 'RUN npx prisma generate' : ''}
-EXPOSE 3000
-CMD ["npm", "run", "start:prod"]
-        `);
-
-    this.writeFile(root, "docker-compose.yml", `
-version: '3.8'
-services:
-  app:
-    build: .
-    ports:
-      - "3000:3000"
-    environment:
-      - PORT=3000
-      - NODE_ENV=production
-      ${dbUrl ? `- DATABASE_URL=\${DATABASE_URL:-${dbUrl}}` : ""}
-      - REDIS_URL=redis://cache:6379
-    depends_on:
-      ${dbService ? "- db" : ""}
-      - cache
-    restart: always
-  ${dbService}
-  cache:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
-        `);
-  }
-
-  protected generateCI(root: string, options: GeneratorOptions): void {
-    this.writeFile(root, ".github/workflows/ci.yml", `
-name: CI
-
-on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-
-    steps:
-    - uses: actions/checkout@v3
-    - name: Use Node.js 18.x
-      uses: actions/setup-node@v3
-      with:
-        node-version: 18.x
-        cache: 'npm'
-    - run: npm ci
-    ${options.orm === 'prisma' ? '- run: npx prisma generate' : ''}
-    - name: Architecture Sync & Validation
-      run: npx archforge sync
-    - run: npm run lint
-    - run: npm test
-    - run: npm run build
-        `);
-  }
+  // Docker and CI generation is handled by BaseGenerator using templates
 
   private generatePrismaSchema(root: string, options: GeneratorOptions) {
     const provider = options.database === "mongodb" ? "mongodb" :

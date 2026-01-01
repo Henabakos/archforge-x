@@ -1,5 +1,6 @@
 import { BaseGenerator, GeneratorOptions } from "../base";
 import { ArchitectureDefinition } from "../../core/architecture/model";
+import { getPackageVersion } from "../templates/package-versions";
 
 export class NextJSGenerator extends BaseGenerator {
   protected getGeneratorName(): string {
@@ -28,22 +29,22 @@ export class NextJSGenerator extends BaseGenerator {
         "lint": "next lint"
       },
       dependencies: {
-        "react": "^18",
-        "react-dom": "^18",
-        "next": "14.0.0",
-        "pino": "^8.14.0",
-        "uuid": "^9.0.0"
+        "react": getPackageVersion("react"),
+        "react-dom": getPackageVersion("react-dom"),
+        "next": getPackageVersion("next"),
+        "pino": getPackageVersion("pino"),
+        "uuid": getPackageVersion("uuid")
       },
       devDependencies: {
-        "typescript": "^5",
-        "@types/node": "^20",
-        "@types/react": "^18",
-        "@types/react-dom": "^18",
-        "@types/uuid": "^9.0.2",
-        "eslint": "^8",
-        "eslint-config-next": "14.0.0",
-        "eslint-plugin-import": "^2.27.5",
-        "pino-pretty": "^10.0.0"
+        "typescript": getPackageVersion("typescript"),
+        "@types/node": getPackageVersion("@types/node"),
+        "@types/react": getPackageVersion("@types/react"),
+        "@types/react-dom": getPackageVersion("@types/react-dom"),
+        "@types/uuid": getPackageVersion("@types/uuid"),
+        "eslint": getPackageVersion("eslint"),
+        "eslint-config-next": getPackageVersion("eslint-config-next"),
+        "eslint-plugin-import": getPackageVersion("eslint-plugin-import"),
+        "pino-pretty": getPackageVersion("pino-pretty")
       }
     }, null, 2));
 
@@ -197,70 +198,5 @@ export const config = {
         `);
   }
 
-  protected generateDocker(root: string, options: GeneratorOptions): void {
-    this.writeFile(root, "Dockerfile", `
-FROM node:18-alpine AS base
-
-FROM base AS deps
-WORKDIR /app
-COPY package.json package-lock.json* ./
-RUN npm ci
-
-FROM base AS builder
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
-COPY . .
-RUN npm run build
-
-FROM base AS runner
-WORKDIR /app
-ENV NODE_ENV production
-COPY --from=builder /app/public ./public
-COPY --from=builder /app/.next/standalone ./
-COPY --from=builder /app/.next/static ./.next/static
-
-EXPOSE 3000
-ENV PORT 3000
-CMD ["node", "server.js"]
-        `);
-
-    this.writeFile(root, "docker-compose.yml", `
-version: '3.8'
-services:
-  app:
-    build: .
-    ports:
-      - "3000:3000"
-    environment:
-      - NODE_ENV=production
-    restart: always
-        `);
-  }
-
-  protected generateCI(root: string, options: GeneratorOptions): void {
-    this.writeFile(root, ".github/workflows/ci.yml", `
-name: CI
-
-on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-
-    steps:
-    - uses: actions/checkout@v3
-    - name: Use Node.js 18.x
-      uses: actions/setup-node@v3
-      with:
-        node-version: 18.x
-        cache: 'npm'
-    - run: npm ci
-    - run: npm run lint
-    - run: npm run build
-        `);
-  }
+  // Docker and CI generation is handled by BaseGenerator using templates
 }

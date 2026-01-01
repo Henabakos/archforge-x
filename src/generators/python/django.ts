@@ -1,5 +1,6 @@
 import { BaseGenerator, GeneratorOptions } from "../base";
 import { ArchitectureDefinition } from "../../core/architecture/model";
+import { getPackageVersion } from "../templates/package-versions";
 
 export class DjangoGenerator extends BaseGenerator {
     protected getGeneratorName(): string {
@@ -20,16 +21,22 @@ export class DjangoGenerator extends BaseGenerator {
     }
 
     private generateRequirements(root: string, options: GeneratorOptions) {
+        // Python uses >= for minimum versions, remove ^ prefix from version
+        const getPythonVersion = (pkg: string) => {
+            const version = getPackageVersion(pkg, "python");
+            return version.replace(/^\^/, ">="); // Convert ^x.y.z to >=x.y.z
+        };
+
         this.writeFile(root, "requirements.txt", `
-Django>=4.2.0
-djangorestframework>=3.14.0
-python-dotenv>=1.0.0
-import-linter>=1.10.0
-structlog>=23.1.0
-django-structlog>=5.1.0
-dj-database-url>=2.1.0
-${options.database === 'postgresql' ? 'psycopg2-binary>=2.9.0' : ''}
-${options.database === 'mysql' ? 'mysqlclient>=2.2.0' : ''}
+Django${getPythonVersion("django")}
+djangorestframework${getPythonVersion("djangorestframework")}
+python-dotenv${getPythonVersion("python-dotenv")}
+import-linter${getPythonVersion("import-linter")}
+structlog${getPythonVersion("structlog")}
+django-structlog${getPythonVersion("django-structlog")}
+dj-database-url${getPythonVersion("dj-database-url")}
+${options.database === 'postgresql' ? `psycopg2-binary${getPythonVersion("psycopg2-binary")}` : ''}
+${options.database === 'mysql' ? `mysqlclient${getPythonVersion("mysqlclient")}` : ''}
         `.trim());
 
         // .import-linter (Architecture Guardrails)
@@ -245,102 +252,5 @@ urlpatterns = [
         `);
     }
 
-    protected generateDocker(root: string, options: GeneratorOptions): void {
-        const dbService = options.database === "postgresql" ? `
-  db:
-    image: postgres:15-alpine
-    environment:
-      - POSTGRES_USER=user
-      - POSTGRES_PASSWORD=password
-      - POSTGRES_DB=appdb
-    ports:
-      - "5432:5432"
-        ` : options.database === "mysql" ? `
-  db:
-    image: mysql:8
-    environment:
-      - MYSQL_ROOT_PASSWORD=password
-      - MYSQL_DATABASE=appdb
-    ports:
-      - "3306:3306"
-        ` : "";
-
-        const dbUrl = options.database === "postgresql" ? "postgres://user:password@db:5432/appdb" :
-            options.database === "mysql" ? "mysql://root:password@db:3306/appdb" :
-                "sqlite:///db.sqlite3";
-
-        this.writeFile(root, "Dockerfile", `
-FROM python:3.11-slim
-
-WORKDIR /app
-
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-COPY . .
-
-EXPOSE 8000
-CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
-        `);
-
-        this.writeFile(root, "docker-compose.yml", `
-version: '3.8'
-services:
-  app:
-    build: .
-    ports:
-      - "8000:8000"
-    environment:
-      - DEBUG=0
-      - SECRET_KEY=production-secret
-      - DATABASE_URL=${dbUrl}
-    depends_on:
-      ${dbService ? "- db" : ""}
-    restart: always
-  ${dbService}
-        `);
-    }
-
-    protected generateCI(root: string, options: GeneratorOptions): void {
-        this.writeFile(root, ".github/workflows/ci.yml", `
-name: CI
-
-on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
-
-jobs:
-  test:
-    runs-on: ubuntu-latest
-
-    steps:
-    - uses: actions/checkout@v3
-    - name: Set up Python 3.11
-      uses: actions/setup-python@v4
-      with:
-        python-version: "3.11"
-        cache: 'pip'
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
-        pip install flake8
-    - name: Lint with flake8
-      run: |
-        flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
-        flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
-    - name: Architecture Sync & Validation
-      run: |
-        # In a real scenario, archforge would be installed
-        echo "Running archforge sync..."
-    - name: Check Architecture Boundaries
-      run: |
-        lint-imports
-    - name: Run Tests
-      run: |
-        python manage.py test
-        `);
-    }
+    // Docker and CI generation is handled by BaseGenerator using templates
 }
