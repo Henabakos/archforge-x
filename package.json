@@ -1,6 +1,6 @@
 {
   "name": "archforge-x",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "Enterprise Architecture Engine for scaffolding, analyzing, and visualizing software architecture.",
   "main": "dist/index.js",
   "bin": {
