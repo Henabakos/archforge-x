@@ -16,7 +16,7 @@ export interface ImportViolation {
 interface AnalyzeOptions {
     ignoreTests?: boolean;
     outputFile?: string;
-    language?: "ts" | "js" | "py" | "go";
+    language?: "ts" | "js";
 }
 
 // --- LANGUAGE PARSERS ---
@@ -36,36 +36,6 @@ const parseImportsTS = (content: string, filePath: string): string[] => {
             if (match) imports.push(match[1]);
         }
     });
-    return imports;
-};
-
-const parseImportsPython = (content: string): string[] => {
-    const imports: string[] = [];
-    const lines = content.split("\n");
-    for (const line of lines) {
-        const trimmed = line.trim();
-        const fromMatch = trimmed.match(/^from\s+([\w\.]+)\s+import/);
-        if (fromMatch) imports.push(fromMatch[1].replace(/\./g, "/"));
-
-        const importMatch = trimmed.match(/^import\s+([\w\.]+)/);
-        if (importMatch) imports.push(importMatch[1].replace(/\./g, "/"));
-    }
-    return imports;
-};
-
-const parseImportsGo = (content: string): string[] => {
-    const imports: string[] = [];
-    const singleMatch = content.matchAll(/import\s+"(.+)"/g);
-    for (const m of singleMatch) imports.push(m[1]);
-
-    const multiBlock = content.match(/import\s+\(([\s\S]*?)\)/);
-    if (multiBlock) {
-        const lines = multiBlock[1].split("\n");
-        for (const line of lines) {
-            const clean = line.trim().replace(/"/g, "");
-            if (clean) imports.push(clean);
-        }
-    }
     return imports;
 };
 
@@ -122,13 +92,13 @@ export function analyzeDependencies(
             const stat = fs.statSync(fullPath);
 
             if (stat.isDirectory()) {
-                if (["node_modules", "__pycache__", ".git", "dist"].includes(entry)) continue;
+                if (["node_modules", ".git", "dist"].includes(entry)) continue;
                 scanFolder(fullPath);
             } else if (stat.isFile()) {
-                if (options.ignoreTests && (entry.includes(".spec") || entry.includes("_test"))) continue;
+                if (options.ignoreTests && (entry.includes(".spec") || entry.includes(".test"))) continue;
 
                 const ext = path.extname(entry);
-                if ([".ts", ".js", ".py", ".go", ".tsx", ".jsx"].includes(ext)) {
+                if ([".ts", ".js", ".tsx", ".jsx"].includes(ext)) {
                     checkFileImports(fullPath, ext);
                 }
             }
@@ -143,14 +113,14 @@ export function analyzeDependencies(
         let imports: string[] = [];
 
         if ([".ts", ".tsx", ".js", ".jsx"].includes(ext)) imports = parseImportsTS(content, filePath);
-        else if (ext === ".py") imports = parseImportsPython(content);
-        else if (ext === ".go") imports = parseImportsGo(content);
 
         for (const importStr of imports) {
             const importedLayer = resolveImportedLayer(filePath, importStr);
             if (!importedLayer || importedLayer.name === currentLayer.name) continue;
 
-            if (currentLayer.forbiddenImports?.includes(importedLayer.name)) {
+            const canImport = currentLayer.canImport || currentLayer.allowedImports || [];
+
+            if (!canImport.includes(importedLayer.name)) {
                 violations.push({
                     file: path.relative(projectRoot, filePath),
                     fromLayer: currentLayer.name,
@@ -158,17 +128,6 @@ export function analyzeDependencies(
                     importPath: importStr,
                     type: "forbidden",
                     severity: "error"
-                });
-            }
-
-            if (currentLayer.allowedImports && !currentLayer.allowedImports.includes(importedLayer.name)) {
-                violations.push({
-                    file: path.relative(projectRoot, filePath),
-                    fromLayer: currentLayer.name,
-                    importedLayer: importedLayer.name,
-                    importPath: importStr,
-                    type: "allowed",
-                    severity: "warning"
                 });
             }
         }

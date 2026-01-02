@@ -1,7 +1,7 @@
 // src/core/architecture/model.ts
 
-export type ArchitectureStyle = 'clean' | 'ddd' | 'layered' | 'hexagonal' | 'microservices' | 'mvc';
-export type ProjectLanguage = 'ts' | 'js' | 'py' | 'go';
+export type ArchitectureStyle = 'clean' | 'ddd' | 'layered';
+export type ProjectLanguage = 'ts' | 'js';
 
 export interface ArchitectureLayer {
     name: string;                 // Unique identifier, e.g., "domain"

@@ -18,10 +18,20 @@ program
 
 // --- UTILS ---
 const loadConfig = (configPath: string) => {
-    if (!fs.existsSync(configPath)) {
-        throw new Error(`Configuration file not found at ${configPath}. Run 'init' first.`);
+    try {
+        return loadArchitecture(configPath);
+    } catch (error: any) {
+        if (error.code === "ENOENT" || error.message.includes("not found")) {
+            console.error(chalk.red(`\n❌ Configuration file not found: ${configPath}`));
+            if (error.suggestion) {
+                console.log(chalk.yellow(`\n💡 ${error.suggestion}`));
+            } else {
+                console.log(chalk.yellow(`\n💡 Run 'archforge init' to create a new project.`));
+            }
+            process.exit(1);
+        }
+        throw error;
     }
-    return loadArchitecture(configPath);
 };
 
 // --- COMMANDS ---
@@ -44,7 +54,7 @@ program
     .command("generate")
     .alias("create")
     .description("Scaffold a project or module based on architecture definition")
-    .option("-c, --config <path>", "Path to yaml config", "archforge.yaml")
+    .option("-c, --config <path>", "Path to config", "architecture-rules.json")
     .option("-m, --mode <mode>", "Generation mode: 'standard' or 'professional'", "professional")
     .action(async (options) => {
         try {
@@ -63,7 +73,11 @@ program
 
             await generateProject(arch, genOptions);
         } catch (err: any) {
-            console.error(chalk.red.bold("\n❌ Generation Failed:"), err.message);
+            console.error(chalk.red.bold("\n❌ Generation Failed:"));
+            console.error(chalk.red(`   ${err.message || String(err)}`));
+            if (err.stack && process.env.DEBUG) {
+                console.error(chalk.gray(err.stack));
+            }
             process.exit(1);
         }
     });
@@ -72,7 +86,7 @@ program
     .command("validate")
     .alias("check")
     .description("Validate project structure and dependencies against rules")
-    .option("-c, --config <path>", "Path to yaml config", "archforge.yaml")
+    .option("-c, --config <path>", "Path to config", "architecture-rules.json")
     .option("--ignore-tests", "Exclude test files from analysis")
     .option("-o, --output <file>", "Export report to JSON/Markdown")
     .action((options) => {
@@ -87,9 +101,16 @@ program
 
             reportViolations(violations, { outputFile: options.output });
 
-            if (violations.some(v => v.severity === "error")) process.exit(1);
+            if (violations.some(v => v.severity === "error")) {
+                console.log(chalk.yellow("\n💡 Tip: Fix the violations above to ensure architectural compliance."));
+                process.exit(1);
+            }
         } catch (err: any) {
-            console.error(chalk.red.bold("\n❌ Validation Error:"), err.message);
+            console.error(chalk.red.bold("\n❌ Validation Error:"));
+            console.error(chalk.red(`   ${err.message || String(err)}`));
+            if (err.stack && process.env.DEBUG) {
+                console.error(chalk.gray(err.stack));
+            }
             process.exit(1);
         }
     });
@@ -97,7 +118,7 @@ program
 program
     .command("audit")
     .description("Perform a deep architectural audit with auto-fix suggestions")
-    .option("-c, --config <path>", "Path to yaml config", "archforge.yaml")
+    .option("-c, --config <path>", "Path to config", "architecture-rules.json")
     .option("-o, --output <file>", "Export audit results")
     .action((options) => {
         try {
@@ -108,7 +129,11 @@ program
 
             reportFixSuggestions(suggestions, options.output);
         } catch (err: any) {
-            console.error(chalk.red.bold("\n❌ Audit Error:"), err.message);
+            console.error(chalk.red.bold("\n❌ Audit Error:"));
+            console.error(chalk.red(`   ${err.message || String(err)}`));
+            if (err.stack && process.env.DEBUG) {
+                console.error(chalk.gray(err.stack));
+            }
         }
     });
 
@@ -116,7 +141,7 @@ program
     .command("graph")
     .alias("visualize")
     .description("Generate a visual dependency graph (SVG)")
-    .option("-c, --config <path>", "Path to yaml config", "archforge.yaml")
+    .option("-c, --config <path>", "Path to config", "architecture-rules.json")
     .option("-o, --output <file>", "Output file path", "architecture-graph.svg")
     .action(async (options) => {
         try {
@@ -124,8 +149,13 @@ program
             const arch = loadConfig(options.config);
             const violations = analyzeDependencies(arch);
             await generateGraph(arch, violations, options.output);
+            console.log(chalk.green(`\n✅ Graph generated successfully at ${options.output}`));
         } catch (err: any) {
-            console.error(chalk.red.bold("\n❌ Visualization Error:"), err.message);
+            console.error(chalk.red.bold("\n❌ Visualization Error:"));
+            console.error(chalk.red(`   ${err.message || String(err)}`));
+            if (err.stack && process.env.DEBUG) {
+                console.error(chalk.gray(err.stack));
+            }
         }
     });
 

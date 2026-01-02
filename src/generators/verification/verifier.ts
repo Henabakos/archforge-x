@@ -56,12 +56,9 @@ export class ProjectVerifier {
         this.checkRequiredFiles();
         this.checkEnvironmentVariables();
         this.checkConfigurationFiles();
-        
+
         // Language-specific checks
         await this.checkLanguageSpecific();
-
-        // Import checks (requires build)
-        await this.checkImports();
 
         // Build verification (final check)
         await this.checkBuild();
@@ -95,13 +92,13 @@ export class ProjectVerifier {
             if (!fs.existsSync(dir)) return;
 
             const entries = fs.readdirSync(dir);
-            
+
             if (entries.length === 0) {
                 const readmePath = path.join(dir, "README.md");
                 if (!fs.existsSync(readmePath)) {
                     const relativePath = path.relative(this.context.root, dir);
                     this.warnings.push(`Empty folder detected: ${relativePath}`);
-                    
+
                     // Auto-fix: Add README
                     const folderName = path.basename(dir);
                     fs.writeFileSync(
@@ -130,24 +127,15 @@ export class ProjectVerifier {
 
         if (this.context.language === "ts" || this.context.language === "js") {
             required.push("package.json");
-            
+            required.push("architecture-rules.json");
+
             if (this.context.language === "ts") {
                 required.push("tsconfig.json");
             }
 
-            if (this.context.framework === "nextjs") {
-                required.push("next.config.js");
-            } else if (this.context.framework === "nestjs") {
+            if (this.context.framework === "nestjs") {
                 required.push("nest-cli.json");
             }
-        } else if (this.context.language === "py") {
-            required.push("requirements.txt");
-            
-            if (this.context.framework === "django") {
-                required.push("manage.py");
-            }
-        } else if (this.context.language === "go") {
-            required.push("go.mod");
         }
 
         for (const file of required) {
@@ -172,16 +160,8 @@ export class ProjectVerifier {
             // Check for common required variables
             const commonRequired = ["NODE_ENV", "PORT"];
             for (const required of commonRequired) {
-                if (!envVars.has(required) && this.context.language === "ts" || this.context.language === "js") {
+                if (!envVars.has(required) && (this.context.language === "ts" || this.context.language === "js")) {
                     this.warnings.push(`Environment variable ${required} not found in .env`);
-                }
-            }
-
-            // Validate DATABASE_URL format if present
-            if (envVars.has("DATABASE_URL")) {
-                const dbUrl = envVars.get("DATABASE_URL");
-                if (dbUrl && !this.isValidDatabaseUrl(dbUrl)) {
-                    this.warnings.push("DATABASE_URL format may be invalid");
                 }
             }
         } else {
@@ -217,22 +197,6 @@ export class ProjectVerifier {
     }
 
     /**
-     * Validate database URL format
-     */
-    private isValidDatabaseUrl(url: string): boolean {
-        // Basic validation for common database URLs
-        const patterns = [
-            /^postgresql?:\/\//,
-            /^mysql:\/\//,
-            /^mongodb:\/\//,
-            /^sqlite:\/\//,
-            /^redis:\/\//,
-        ];
-
-        return patterns.some(pattern => pattern.test(url));
-    }
-
-    /**
      * Check configuration files are valid JSON/YAML
      */
     private checkConfigurationFiles(): void {
@@ -240,7 +204,7 @@ export class ProjectVerifier {
             "package.json",
             "tsconfig.json",
             "nest-cli.json",
-            "archforge.yaml",
+            "architecture-rules.json",
         ];
 
         for (const file of configFiles) {
@@ -249,9 +213,6 @@ export class ProjectVerifier {
                 try {
                     if (file.endsWith(".json")) {
                         JSON.parse(fs.readFileSync(filePath, "utf-8"));
-                    } else if (file.endsWith(".yaml") || file.endsWith(".yml")) {
-                        // Basic YAML validation - just check if file is readable
-                        fs.readFileSync(filePath, "utf-8");
                     }
                 } catch (error) {
                     this.errors.push(`Invalid ${file}: ${error instanceof Error ? error.message : String(error)}`);
@@ -266,10 +227,6 @@ export class ProjectVerifier {
     private async checkLanguageSpecific(): Promise<void> {
         if (this.context.language === "ts" || this.context.language === "js") {
             await this.checkNodeProject();
-        } else if (this.context.language === "py") {
-            await this.checkPythonProject();
-        } else if (this.context.language === "go") {
-            await this.checkGoProject();
         }
     }
 
@@ -278,9 +235,9 @@ export class ProjectVerifier {
      */
     private async checkNodeProject(): Promise<void> {
         const packageJsonPath = path.join(this.context.root, "package.json");
-        
+
         if (!fs.existsSync(packageJsonPath)) {
-            return; // Already reported in checkRequiredFiles
+            return;
         }
 
         try {
@@ -299,11 +256,6 @@ export class ProjectVerifier {
                 }
             }
 
-            // Check for main entry point
-            if (!packageJson.main && !packageJson.module) {
-                this.warnings.push("package.json missing 'main' or 'module' entry point");
-            }
-
             // Check node_modules exists (dependencies installed)
             const nodeModulesPath = path.join(this.context.root, "node_modules");
             if (!fs.existsSync(nodeModulesPath)) {
@@ -315,75 +267,11 @@ export class ProjectVerifier {
     }
 
     /**
-     * Check Python project structure
-     */
-    private async checkPythonProject(): Promise<void> {
-        const requirementsPath = path.join(this.context.root, "requirements.txt");
-        
-        if (fs.existsSync(requirementsPath)) {
-            const content = fs.readFileSync(requirementsPath, "utf-8");
-            if (content.trim().length === 0) {
-                this.warnings.push("requirements.txt is empty");
-            }
-        }
-
-        // Check for virtual environment indicator (optional)
-        const venvIndicators = ["venv", ".venv", "env", ".env"];
-        const hasVenv = venvIndicators.some(indicator => 
-            fs.existsSync(path.join(this.context.root, indicator))
-        );
-
-        if (!hasVenv) {
-            this.warnings.push("No virtual environment detected (recommended for Python projects)");
-        }
-    }
-
-    /**
-     * Check Go project structure
-     */
-    private async checkGoProject(): Promise<void> {
-        const goModPath = path.join(this.context.root, "go.mod");
-        
-        if (fs.existsSync(goModPath)) {
-            const content = fs.readFileSync(goModPath, "utf-8");
-            if (!content.includes("module ")) {
-                this.errors.push("go.mod missing module declaration");
-            }
-        }
-
-        // Check for main.go or cmd/ directory
-        const mainGoPath = path.join(this.context.root, "main.go");
-        const cmdPath = path.join(this.context.root, "cmd");
-        
-        if (!fs.existsSync(mainGoPath) && !fs.existsSync(cmdPath)) {
-            this.warnings.push("No main.go or cmd/ directory found (Go project may not have entry point)");
-        }
-    }
-
-    /**
-     * Check for broken imports (requires build attempt)
-     */
-    private async checkImports(): Promise<void> {
-        // This is a basic check - full import validation requires compilation
-        // We'll do a syntax check during build verification
-        if (this.context.language === "ts") {
-            // TypeScript will catch import errors during compilation
-            return;
-        }
-
-        // For other languages, we could add static analysis here
-    }
-
-    /**
      * Verify project builds successfully
      */
     private async checkBuild(): Promise<void> {
         if (this.context.language === "ts" || this.context.language === "js") {
             await this.checkNodeBuild();
-        } else if (this.context.language === "py") {
-            await this.checkPythonBuild();
-        } else if (this.context.language === "go") {
-            await this.checkGoBuild();
         }
     }
 
@@ -398,27 +286,24 @@ export class ProjectVerifier {
 
         try {
             const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, "utf-8"));
-            
-            // Check if build script exists
+
             if (!packageJson.scripts?.build) {
                 this.warnings.push("No build script found - skipping build verification");
                 return;
             }
 
-            // Check if node_modules exists
             const nodeModulesPath = path.join(this.context.root, "node_modules");
             if (!fs.existsSync(nodeModulesPath)) {
                 this.warnings.push("Skipping build verification - dependencies not installed");
                 return;
             }
 
-            // Attempt build (with timeout)
             console.log(chalk.blue("   🔨 Verifying build..."));
             try {
                 execSync("npm run build", {
                     cwd: this.context.root,
                     stdio: "pipe",
-                    timeout: 60000, // 60 second timeout
+                    timeout: 60000,
                 });
                 console.log(chalk.green("   ✅ Build successful"));
             } catch (error) {
@@ -426,76 +311,6 @@ export class ProjectVerifier {
             }
         } catch (error) {
             this.warnings.push(`Could not verify build: ${error instanceof Error ? error.message : String(error)}`);
-        }
-    }
-
-    /**
-     * Check Python project (syntax validation)
-     */
-    private async checkPythonBuild(): Promise<void> {
-        // Python doesn't have a traditional "build" step
-        // We can check syntax instead
-        try {
-            console.log(chalk.blue("   🔨 Verifying Python syntax..."));
-            
-            // Find all Python files
-            const pythonFiles: string[] = [];
-            const findPythonFiles = (dir: string): void => {
-                if (!fs.existsSync(dir)) return;
-                
-                const entries = fs.readdirSync(dir);
-                for (const entry of entries) {
-                    const fullPath = path.join(dir, entry);
-                    const stat = fs.statSync(fullPath);
-                    
-                    if (stat.isDirectory() && entry !== "__pycache__" && entry !== ".venv" && entry !== "venv") {
-                        findPythonFiles(fullPath);
-                    } else if (entry.endsWith(".py")) {
-                        pythonFiles.push(fullPath);
-                    }
-                }
-            };
-
-            findPythonFiles(this.context.root);
-
-            // Check syntax of each file
-            for (const file of pythonFiles) {
-                try {
-                    execSync(`python3 -m py_compile "${file}"`, {
-                        cwd: this.context.root,
-                        stdio: "pipe",
-                        timeout: 5000,
-                    });
-                } catch (error) {
-                    const relativePath = path.relative(this.context.root, file);
-                    this.errors.push(`Python syntax error in ${relativePath}: ${error instanceof Error ? error.message : String(error)}`);
-                }
-            }
-
-            if (pythonFiles.length > 0) {
-                console.log(chalk.green(`   ✅ Syntax check passed for ${pythonFiles.length} file(s)`));
-            }
-        } catch (error) {
-            this.warnings.push(`Could not verify Python syntax: ${error instanceof Error ? error.message : String(error)}`);
-        }
-    }
-
-    /**
-     * Check Go project builds
-     */
-    private async checkGoBuild(): Promise<void> {
-        try {
-            console.log(chalk.blue("   🔨 Verifying Go build..."));
-            
-            execSync("go build ./...", {
-                cwd: this.context.root,
-                stdio: "pipe",
-                timeout: 30000,
-            });
-            
-            console.log(chalk.green("   ✅ Go build successful"));
-        } catch (error) {
-            this.errors.push(`Go build failed: ${error instanceof Error ? error.message : String(error)}`);
         }
     }
 }
@@ -511,4 +326,3 @@ export function createVerifier(root: string, options: GeneratorOptions): Project
         packageManager: options.packageManager,
     });
 }
-

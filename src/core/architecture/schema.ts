@@ -12,8 +12,8 @@ export const layerSchema = z.object({
 });
 
 export const metadataSchema = z.object({
-    type: z.enum(['clean', 'ddd', 'layered', 'hexagonal', 'microservices', 'mvc']),
-    language: z.enum(['ts', 'js', 'py', 'go']),
+    type: z.enum(['clean', 'ddd', 'layered']),
+    language: z.enum(['ts', 'js']),
     framework: z.string().optional(),
     orm: z.string().optional(),
     database: z.string().optional(),

@@ -52,19 +52,26 @@ export function loadArchitecture(filePath: string): ArchitectureDefinition {
     const absolutePath = path.resolve(filePath);
 
     if (!fs.existsSync(absolutePath)) {
-        throw new Error(`Architecture configuration file not found: ${absolutePath}`);
+        const error = new Error(`Architecture configuration file not found: ${absolutePath}`);
+        (error as any).code = "ENOENT";
+        (error as any).suggestion = "Run 'archforge init' to create a new project or ensure the config file exists.";
+        throw error;
     }
 
     // 1. Read & Env Substitution
     let rawContent = fs.readFileSync(absolutePath, "utf-8");
     rawContent = substituteEnvVars(rawContent);
 
-    // 2. Parse YAML
+    // 2. Parse Content
     let parsed: any;
     try {
-        parsed = yaml.parse(rawContent);
+        if (absolutePath.endsWith(".json") || absolutePath.endsWith(".archrc")) {
+            parsed = JSON.parse(rawContent);
+        } else {
+            parsed = yaml.parse(rawContent);
+        }
     } catch (e) {
-        throw new Error(`YAML syntax error in ${filePath}: ${(e as Error).message}`);
+        throw new Error(`Syntax error in ${filePath}: ${(e as Error).message}`);
     }
 
     // 3. Handle Inheritance (Extends)

@@ -6,10 +6,6 @@ import { GeneratorRegistry } from "./registry";
 // Import Generators
 import { ExpressGenerator } from "./node/express";
 import { NestJSGenerator } from "./node/nestjs";
-import { NextJSGenerator } from "./node/nextjs";
-import { FastAPIGenerator } from "./python/fastapi";
-import { DjangoGenerator } from "./python/django";
-import { GoGinGenerator } from "./go/gin";
 
 // Re-export options for compatibility
 export { GeneratorOptions };
@@ -18,16 +14,7 @@ export { GeneratorOptions };
 GeneratorRegistry.register("ts:express", new ExpressGenerator());
 GeneratorRegistry.register("js:express", new ExpressGenerator());
 GeneratorRegistry.register("ts:nestjs", new NestJSGenerator());
-GeneratorRegistry.register("js:nestjs", new NestJSGenerator()); // NestJS usually TS, but just in case
-GeneratorRegistry.register("ts:nextjs", new NextJSGenerator()); // Next.js
-GeneratorRegistry.register("js:nextjs", new NextJSGenerator());
-
-GeneratorRegistry.register("py:fastapi", new FastAPIGenerator());
-GeneratorRegistry.register("py:django", new DjangoGenerator());
-GeneratorRegistry.register("py", new FastAPIGenerator()); // Default Python
-
-GeneratorRegistry.register("go:gin", new GoGinGenerator());
-GeneratorRegistry.register("go", new GoGinGenerator()); // Default Go
+GeneratorRegistry.register("js:nestjs", new NestJSGenerator());
 
 export async function generateProject(arch: ArchitectureDefinition, options: GeneratorOptions = {}) {
     const lang = options.language || arch.metadata.language || "ts";
@@ -38,15 +25,27 @@ export async function generateProject(arch: ArchitectureDefinition, options: Gen
     const generator = GeneratorRegistry.getGenerator(lang, fw);
 
     if (!generator) {
+        const available = GeneratorRegistry.listGenerators();
         console.error(chalk.red(`❌ No generator found for language: ${lang} and framework: ${fw}`));
-        console.log(chalk.yellow(`Available generators: ${GeneratorRegistry.listGenerators().join(", ")}`));
-        return;
+        console.log(chalk.yellow(`\nAvailable generators:`));
+        available.forEach(gen => console.log(chalk.gray(`   - ${gen}`)));
+        console.log(chalk.yellow(`\n💡 Tip: Use 'archforge init' for interactive project setup.`));
+        throw new Error(`No generator available for ${lang}:${fw}`);
     }
 
     try {
         await generator.generate(arch, options);
     } catch (error) {
-        console.error(chalk.red("❌ Error during generation:"), error);
+        console.error(chalk.red("\n❌ Error during generation:"));
+        if (error instanceof Error) {
+            console.error(chalk.red(`   ${error.message}`));
+            if (error.stack && process.env.DEBUG) {
+                console.error(chalk.gray(error.stack));
+            }
+        } else {
+            console.error(chalk.red(`   ${String(error)}`));
+        }
+        console.log(chalk.yellow("\n💡 Tip: Check the error above and ensure all required options are provided."));
         throw error;
     }
 }

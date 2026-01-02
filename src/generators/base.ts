@@ -94,13 +94,32 @@ export abstract class BaseGenerator implements ProjectGenerator {
         // Build failures are warnings since dependencies may not be installed yet
         const criticalErrors = verificationResult.errors.filter(err => 
             !err.toLowerCase().includes("build failed") && 
-            !err.toLowerCase().includes("dependencies not installed")
+            !err.toLowerCase().includes("dependencies not installed") &&
+            !err.toLowerCase().includes("could not verify")
         );
 
         if (criticalErrors.length > 0) {
             console.error(chalk.red.bold("\n❌ Generation completed with critical errors!"));
             console.error(chalk.red("The project may not be immediately runnable."));
+            console.log(chalk.yellow("\n💡 Tip: Review the errors above and fix them before using the project."));
             throw new Error(`Verification failed: ${criticalErrors.join("; ")}`);
+        }
+
+        // Show helpful next steps
+        if (verificationResult.warnings.length > 0 && verificationResult.warnings.some(w => w.includes("dependencies not installed"))) {
+            console.log(chalk.blue("\n📦 Next steps:"));
+            console.log(chalk.gray("   1. Install dependencies: npm install (or equivalent)"));
+            
+            // Check if there are version warnings
+            const versionWarnings = verificationResult.warnings.filter(w => w.includes("version") || w.includes("conflict"));
+            if (versionWarnings.length > 0) {
+                console.log(chalk.yellow("   ⚠️  If installation fails due to version conflicts:"));
+                console.log(chalk.yellow("      - Update package.json with suggested versions"));
+                console.log(chalk.yellow("      - Or run: npm install --legacy-peer-deps"));
+            }
+            
+            console.log(chalk.gray("   2. Run the project: npm start"));
+            console.log(chalk.gray("   3. Sync architecture: archforge sync"));
         }
 
         console.log(chalk.green.bold(`\n✅ ${this.getGeneratorName()} project ${projectName} successfully generated and verified!`));
@@ -167,8 +186,13 @@ export abstract class BaseGenerator implements ProjectGenerator {
             const config = yaml.load(fs.readFileSync(configPath, "utf8")) as any;
             
             if (config.layers) {
-                for (const layer of Object.values(config.layers) as any[]) {
-                    if (layer.path) {
+                // Handle both array and object formats
+                const layers = Array.isArray(config.layers) 
+                    ? config.layers 
+                    : Object.values(config.layers);
+                    
+                for (const layer of layers as any[]) {
+                    if (layer && layer.path) {
                         this.createDir(root, layer.path);
                     }
                 }
@@ -176,7 +200,7 @@ export abstract class BaseGenerator implements ProjectGenerator {
             
             if (config.customStructure?.enabled && config.customStructure.folders) {
                 for (const folder of config.customStructure.folders) {
-                    if (folder.path) {
+                    if (folder && folder.path) {
                         this.createDir(root, folder.path);
                     }
                 }
@@ -231,18 +255,34 @@ Run \`npx archforge sync\` to validate the structure.
     }
 
     protected generateArchForgeConfig(root: string, arch: ArchitectureDefinition, options: GeneratorOptions) {
+        const projectName = options.projectName || arch.project.name || "generated-project";
+        
+        // Build layers array in the correct format
+        const layers = arch.layers.length > 0 
+            ? arch.layers.map(layer => ({
+                name: layer.name,
+                path: layer.path,
+                description: layer.description,
+                canImport: layer.canImport || layer.allowedImports || []
+            }))
+            : this.getDefaultLayersArray(options.architecture || "clean");
+
         const config = {
-            architecture: options.architecture || arch.metadata.type,
-            stack: options.framework || arch.metadata.framework,
-            orm: options.orm || arch.metadata.orm || "none",
-            database: options.database || arch.metadata.database || "none",
-            layers: arch.layers.length > 0 ? arch.layers.reduce((acc, layer) => {
-                acc[layer.name] = {
-                    path: layer.path,
-                    canImport: layer.canImport || layer.allowedImports || []
-                };
-                return acc;
-            }, {} as any) : this.getDefaultLayers(options.architecture || "clean"),
+            version: arch.version || "1.0",
+            name: arch.name || projectName,
+            project: {
+                name: projectName,
+                root: arch.project.root || "."
+            },
+            metadata: {
+                type: options.architecture || arch.metadata.type || "clean",
+                language: options.language || arch.metadata.language || "ts",
+                framework: options.framework || arch.metadata.framework,
+                orm: options.orm || arch.metadata.orm,
+                database: options.database || arch.metadata.database,
+                modules: options.modules || arch.metadata.modules
+            },
+            layers: layers,
             naming: arch.naming || {
                 services: "*Service",
                 repositories: "*Repository",
@@ -269,17 +309,17 @@ ${yaml.dump(config)}
         `.trim());
     }
 
-    private getDefaultLayers(arch: string): any {
+    private getDefaultLayersArray(arch: string): any[] {
         if (arch === "clean") {
-            return {
-                domain: { path: "src/domain", canImport: [] },
-                application: { path: "src/application", canImport: ["domain"] },
-                infrastructure: { path: "src/infrastructure", canImport: ["application", "domain"] },
-                presentation: { path: "src/presentation", canImport: ["application"] }
-            };
+            return [
+                { name: "domain", path: "src/domain", canImport: [] },
+                { name: "application", path: "src/application", canImport: ["domain"] },
+                { name: "infrastructure", path: "src/infrastructure", canImport: ["application", "domain"] },
+                { name: "presentation", path: "src/presentation", canImport: ["application"] }
+            ];
         }
         // Add other defaults as needed
-        return {};
+        return [];
     }
 
     /**
