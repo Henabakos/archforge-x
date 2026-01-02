@@ -1,24 +1,22 @@
-# 🛡️ ArchForge X - Enterprise Architecture Engine
+# ArchForge X - Enterprise Architecture Engine
 
-**ArchForge X** is a powerful CLI tool that turns software architecture into executable code. It allows you to **scaffold**, **validate**, **audit**, and **visualize** your project's architecture using a simple configuration file.
+ArchForge X is a CLI tool designed to turn software architecture into executable code. It enables teams to scaffold, validate, audit, and visualize project architecture using a configuration-driven approach.
 
-Stop treating architecture as just documentation. Make it a living, enforceable part of your codebase.
+## Key Features
 
-## 🚀 Key Features
+*   **Policy-Driven Scaffolding**: Generate production-ready projects (Clean Architecture, DDD, Hexagonal) for Node.js (Express, NestJS).
+*   **Strict Validation**: Enforce dependency rules between layers (e.g., Domain cannot import Infrastructure).
+*   **Automated Audits**: Scan codebase for architectural violations and receive fix suggestions.
+*   **Visualization**: Generate SVG dependency graphs to visualize project structure.
+*   **Configuration as Code**: Define architecture in `archforge.yaml` or `archforge.json`.
 
-*   **🏗️ Policy-Driven Scaffolding**: Generate production-ready projects (Clean Architecture, DDD, Hexagonal) for **Node.js (Express, NestJS)**.
-*   **🔍 Strict Validation**: Enforce dependency rules between layers (e.g., *Domain* cannot import *Infrastructure*).
-*   **🛡️ Automated Audits**: Scan your codebase for architectural violations and get intelligent fix suggestions.
-*   **📊 Visualization**: Generate SVG dependency graphs to visualize your project's structure.
-*   **📝 Configuration as Code**: Define your architecture in `archforge.yaml` or `archforge.json`.
-
-## 📦 Installation
+## Installation
 
 ```bash
 npm install -g archforge-x
 ```
 
-## 🛠️ Quick Start
+## Quick Start
 
 ### 1. Initialize a Project
 Start the interactive wizard to create a new project or generate a config for an existing one.
@@ -62,11 +60,11 @@ Generate a graph of your project's architecture.
 archforge graph --output architecture.svg
 ```
 
-## 📚 Documentation
+## Documentation
 
-For a deep dive into defining rules and best practices, check out the **[Rules & Validation Guide](docs/RULES_GUIDE.md)**.
+For a deep dive into defining rules and best practices, check out the [Rules & Validation Guide](docs/RULES_GUIDE.md).
 
-## 💻 CLI Commands
+## CLI Commands
 
 | Command | Description |
 | :--- | :--- |
@@ -77,12 +75,12 @@ For a deep dive into defining rules and best practices, check out the **[Rules &
 | `archforge graph` | Generate a visual dependency graph (SVG). |
 | `archforge sync` | Sync project structure with the config. |
 
-## 🤝 Supported Frameworks
+## Supported Frameworks
 
-Currently, ArchForge X specializes in **TypeScript** backends:
-*   **Express.js** (Clean Architecture / DDD)
-*   **NestJS** (Modular / Hexagonal)
+Currently, ArchForge X specializes in TypeScript backends:
+*   Express.js (Clean Architecture / DDD)
+*   NestJS (Modular / Hexagonal)
 
-## 📄 License
+## License
 
 MIT
