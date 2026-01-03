@@ -26,14 +26,21 @@ export async function interactiveCLI() {
         ],
     });
 
+    // NestJS only supports TypeScript
+    const frameworkChoices = langResponse.language === "ts"
+        ? [
+            { title: "NestJS", value: "nestjs" },
+            { title: "Express", value: "express" },
+          ]
+        : [
+            { title: "Express", value: "express" },
+          ];
+
     const frameworkResponse = await prompts({
         type: "select",
         name: "framework",
         message: "Select framework:",
-        choices: [
-            { title: "NestJS", value: "nestjs" },
-            { title: "Express", value: "express" },
-        ],
+        choices: frameworkChoices,
     });
 
     const archResponse = await prompts({
