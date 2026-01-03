@@ -11,6 +11,17 @@ export const NodePackageVersions = {
     zod: "3.23.8",
     "http-status-codes": "2.3.0",
 
+    // Authentication
+    jsonwebtoken: "^9.0.2",
+    bcrypt: "^5.1.1",
+    "@types/jsonwebtoken": "^9.0.6",
+    "@types/bcrypt": "^5.0.2",
+    "passport-jwt": "^4.0.1",
+    "@types/passport-jwt": "^4.0.1",
+    "@nestjs/jwt": "^10.2.0",
+    "@nestjs/passport": "^10.0.3",
+    passport: "^0.7.0",
+
     // NestJS (v11)
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
